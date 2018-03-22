@@ -91,7 +91,7 @@ module Dreader
       @errors = Array.new
       first_row = @options[:start_at] || 1
       (first_row..spreadsheet.last_row).each do |row_number|
-        row = spreadsheet.row(row_number)
+        row = sheet.row(row_number)
 
         r = Hash.new
         @colspec.each_with_index do |colspec, index|
@@ -140,7 +140,7 @@ module Dreader
 
     def self.open_spreadsheet(filename)
       case File.extname(filename)
-      when ".csv" then Csv.new(filename)
+      when ".csv" then Roo::CSV.new(filename)
       when ".ods" then Roo::OpenOffice.new(filename)
       when ".xls" then Roo::Excel.new(filename)
       when ".xlsx" then Roo::Excelx.new(filename)
