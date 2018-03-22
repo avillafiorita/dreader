@@ -1,4 +1,5 @@
-require "dreader/version"
+require 'dreader/version'
+require 'roo'
 
 module Dreader
   # service class to implement the column DSL language
@@ -83,7 +84,7 @@ module Dreader
     # read a file and store it internally
     # return the data we read in the form of an array of hashes
     def read filename=nil
-      spreadsheet = self.open_spreadsheet filename || @options[:filename]
+      spreadsheet = Dreader::Engine.open_spreadsheet (filename || @options[:filename])
       sheet = spreadsheet.sheet(@options[:sheet] || 0)
 
       @array = Array.new
