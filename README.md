@@ -49,7 +49,7 @@ i.column :name do
 end
 
 # second column is called surname
-# :name should be non nil and of length greater than 0
+# :surname should be non nil and of length greater than 0
 i.column :surname do
   check do |x|
     x and x.length > 0

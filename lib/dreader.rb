@@ -83,7 +83,7 @@ module Dreader
     # read a file and store it internally
     # return the data we read in the form of an array of hashes
     def read filename=nil
-      spreadsheet = Importer.open_spreadsheet filename || @options[:filename]
+      spreadsheet = self.open_spreadsheet filename || @options[:filename]
       sheet = spreadsheet.sheet(@options[:sheet] || 0)
 
       @array = Array.new
