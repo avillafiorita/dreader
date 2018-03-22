@@ -48,7 +48,7 @@ i.column :name do
   end
 end
 
-# first column is called surname
+# second column is called surname
 # :name should be non nil and of length greater than 0
 i.column :surname do
   check do |x|
