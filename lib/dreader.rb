@@ -89,8 +89,12 @@ module Dreader
 
       @array = Array.new
       @errors = Array.new
-      first_row = @options[:start_at] || 1
-      (first_row..spreadsheet.last_row).each do |row_number|
+
+      first_row = @options[:first_row] || 1
+      last_row = @options[:last_row] || sheet.last_row
+
+      (first_row..last_row).each do |row_number|
+
         row = sheet.row(row_number)
 
         r = Hash.new
@@ -106,7 +110,7 @@ module Dreader
 
           if colspec[:check] and not colspec[:check].call(value) then
             r[colname][:error] = true
-            @errors << "Error: value \"#{row[index]}\" for #{colname} at row #{row_number} (col #{index + 1}) is incorrect"
+            @errors << "Error: value \"#{row[index]}\" for #{colname} at row #{row_number} (col #{index + 1})"
           else
             r[colname][:error] = false
           end
