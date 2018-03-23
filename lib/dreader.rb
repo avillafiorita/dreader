@@ -4,6 +4,10 @@ require 'roo'
 module Dreader
   # service class to implement the column DSL language
   class Column
+    def colref colref
+      @colref = colref
+    end
+
     def process &block
       @process = block
     end
@@ -13,7 +17,7 @@ module Dreader
     end
 
     def to_hash
-      {process: @process, check: @check }
+      {process: @process, check: @check, colref: @colref }
     end
   end
 
@@ -32,11 +36,67 @@ module Dreader
     end
   end
 
+  # Utilities function to simplify importing data into
+  # ActiveRecords
+  class Util
+    # given a hash returned by Engine, return the same hash with
+    # keys directly bound to the content of the :value sub-key
+    #
+    # Example
+    #
+    # hash = {name: {value: "A", ...}, surname: {value: "B", ...}}
+    # simplify hash
+    # {name: "A", surname: "B"}
+    def self.simplify hash
+      new_hash = {}
+      hash.keys.map { |k| new_hash[k] = hash[k][:value] }
+      new_hash
+    end
+    
+    # given a hash returned by Engine, keep the "kept" keys in the top
+    # of the hierarchy and move the "moved_key" below the
+    # "subordinate_key"
+    #
+    # Example
+    #
+    # hash = {name: "A", surname: "B", address: "via XX Settembre", city: "Genoa"}
+    # restructure hash, [:name, :surname], :address_attributes, [:address, :city]
+    # {name: "A", surname: "B", address_attributes: {address: "via XX Settembre", city: "Genoa"}}
+    #
+    def self.restructure hash, kept, subordinate_key, moved_keys
+      head = hash.slice kept
+      subordinate = self.prepend subordinate_key, hash.slice(moved_keys)
+      head.merge subordinate
+    end
+
+    # an alias for Hash.slice
+    def self.slice hash, *keys 
+      hash.slice keys
+    end
+
+    # remove all `keys` from `hash`
+    def self.clean hash, keys
+      hash.reject { |k, v| keys.include?(k) }
+    end
+
+    # given a hash, return a new hash with key and whose value is
+    # the hash
+    #
+    # Example:
+    #
+    #    hash = {name: "A", size: 10}
+    #    prepend hash, :product_attributes
+    #    {product_attributes: {name: "A", size: 10}}
+    #
+    def self.prepend hash, key
+      {key => hash}
+    end
+  end
+
   #
   # This is where the real stuff begins
   #
-  class Engine
-    
+  class Engine    
     # readable for debugging purposes
     # the options we passed 
     attr_reader :options
@@ -83,11 +143,11 @@ module Dreader
 
     # read a file and store it internally
     # return the data we read in the form of an array of hashes
-    def read filename=nil
+    def read filename = nil
       spreadsheet = Dreader::Engine.open_spreadsheet (filename || @options[:filename])
       sheet = spreadsheet.sheet(@options[:sheet] || 0)
 
-      @array = Array.new
+      @table = Array.new
       @errors = Array.new
 
       first_row = @options[:first_row] || 1
@@ -95,31 +155,61 @@ module Dreader
 
       (first_row..last_row).each do |row_number|
 
-        row = sheet.row(row_number)
-
         r = Hash.new
         @colspec.each_with_index do |colspec, index|
+          cell = sheet.cell(row_number, colspec[:colref])
+          
           colname = colspec[:name]
 
           r[colname] = Hash.new
-
           r[colname][:row_number] = row_number
-          r[colname][:col_number] = index + 1
+          r[colname][:col_number] = colspec[:colref]
 
-          r[colname][:value] = value = colspec[:process] ? colspec[:process].call(row[index]) : row[index]
+          r[colname][:value] = value = colspec[:process] ? colspec[:process].call(cell) : cell
 
           if colspec[:check] and not colspec[:check].call(value) then
             r[colname][:error] = true
-            @errors << "Error: value \"#{row[index]}\" for #{colname} at row #{row_number} (col #{index + 1})"
+            @errors << "Error: value \"#{cell}\" for #{colname} at row #{row_number} (col #{index + 1}) does not pass the check function"
           else
             r[colname][:error] = false
           end
         end
 
-        @array << r
+        @table << r
       end
 
-      @array
+      @table
+    end
+
+    alias_method :load, :read
+
+    # show to stdout the first `n` records we read from the file given the current
+    # configuration
+    def debug n = 10, filename = nil
+      spreadsheet = Dreader::Engine.open_spreadsheet (filename || @options[:filename])
+      sheet = spreadsheet.sheet(@options[:sheet] || 0)
+
+      puts "Current configuration:"
+      @options.each do |k, v|
+        puts "  #{k}: #{v}"
+      end
+      if filename and @options[:filename] and filename != @options[:filename]
+        puts "Warning: you asked me to load a file different from the one specified in the otptions."
+      end
+
+      first_row = @options[:first_row] || 1
+      puts "I will read records #{first_row} to #{n} from #{filename || @options[:filename]}"
+      last_row = first_row + n - 1
+      (first_row..last_row).each do |row_number|
+        puts "Record #{row_number} is:"
+        r = Hash.new
+        @colspec.each_with_index do |colspec, index|
+          cell = sheet.cell(row_number, colspec[:colref])
+          colname = colspec[:name]
+
+          puts "  Field #{colname}: column %d, value \"#{cell}\"" % colspec[:colref]
+        end
+      end
     end
 
     # return an array of strings with all the errors we have encounterd
@@ -131,13 +221,13 @@ module Dreader
     # apply the mapping code to the array
     # it makes sense to invoke it only 
     def process
-      @array.each do |r|
+      @table.each do |r|
         @mapping.call(r)
       end
     end
 
     def to_s
-      @array.to_s
+      @table.to_s
     end
 
     private
@@ -145,10 +235,11 @@ module Dreader
     def self.open_spreadsheet(filename)
       case File.extname(filename)
       when ".csv" then Roo::CSV.new(filename)
+      when ".tsv" then Roo::CSV.new(filename, csv_options: {col_sep: "\t"})
       when ".ods" then Roo::OpenOffice.new(filename)
       when ".xls" then Roo::Excel.new(filename)
       when ".xlsx" then Roo::Excelx.new(filename)
-      else raise "Unknown file type: #{filename}"
+      else raise "Unknown extension: #{File.extname(filename)}"
       end
     end
   end
