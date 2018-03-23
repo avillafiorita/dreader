@@ -116,9 +116,9 @@ i.column :age do
     x.to_i
   end
   
-  # check age is defined and greater than zero
+  # check age is greater than zero
   check do |x|
-    x and x.length > 0
+    x > 0
   end
 end 
 
