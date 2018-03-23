@@ -89,7 +89,7 @@ preprocess data and to check for errors.
 For instance, given the following file:
 
 | Name | Surname | Age |
-+------+---------+-----+
+|------|---------|-----|
 | John | Doe     | 30  |
 | Jane | Doe     | 31  |
 | ...  | ...     | ... |
