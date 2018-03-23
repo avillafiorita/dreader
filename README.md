@@ -79,7 +79,7 @@ where:
 * (optional) `sheet` is the sheet name or number to read from. If not
   specified, the first (default) sheet is used
 
-Spexcify the structure of your file, for the columns you are interested
+Specify the structure of your file, for the columns you are interested
 to process.  You have to specify a name (used to access data) and a
 column reference (used to read data from the file).
 
@@ -89,6 +89,7 @@ preprocess data and to check for errors.
 For instance, given the following file:
 
 | Name | Surname | Age |
++------+---------+-----+
 | John | Doe     | 30  |
 | Jane | Doe     | 31  |
 | ...  | ...     | ... |
