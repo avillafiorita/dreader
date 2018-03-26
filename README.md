@@ -46,6 +46,8 @@ Or install it yourself as:
 
 ## Usage
 
+### Declare the file you want to read
+
 Require `dreader` and declare an instance of the `Dreader::Engine` class:
 
 ```ruby
@@ -79,20 +81,28 @@ where:
 * (optional) `sheet` is the sheet name or number to read from. If not
   specified, the first (default) sheet is used
 
-Specify the structure of your file, for the columns you are interested
-to process.  You have to specify a name (used to access data) and a
-column reference (used to read data from the file).
+### Declare the columns you want to read
+
+Declare the columns you want to read by assigning them a name and a
+column reference:
+
+```ruby
+# we will access column A in Ruby code using :name
+i.column :name
+  colref 'A'
+end
+```
 
 You can also specify two ruby blocks, `process` and `check` to
 preprocess data and to check for errors.
 
 For instance, given the following file:
 
-| Name | Surname | Age |
-|------|---------|-----|
-| John | Doe     | 30  |
-| Jane | Doe     | 31  |
-| ...  | ...     | ... |
+| Name             | Date of birth   | 
+|------------------|-----------------|
+| Forest Whitaker  | July 15, 1961   |
+| Daniel Day-Lewis | April 29, 1957  |
+| Sean Penn        | August 17, 1960 |
 
 we could use the following declaration to specify the data to read:
 
@@ -106,19 +116,19 @@ i.column :name do
   end
 end
 
-# we want to access column 3 (Age) using :age
-# :age should be non nil and of length greater than 0
-i.column :age do
-  colref 3
+# we want to access column 2 (Date of birth) using :birthdate
+i.column :birthdate do
+  colref 2
   
   # make sure the column is transformed into an integer
   process do |x|
-    x.to_i
+    Date.parse(x)
   end
   
-  # check age is greater than zero
+  # check age is a date (check is invoked on the value returned
+  # by process)
   check do |x|
-    x > 0
+    x.class == Date
   end
 end 
 
@@ -126,13 +136,51 @@ end
 # we are done with our declarations)
 ```
 
-Notice that `colref` can be a string (e.g., `'A'`) or an integer
-(first column is one).
+**Remarks:**
 
-Notice also that if `process` and `check` are specified, then `check`
-will receive the result of invoking `process` on the cell value.  This
-makes sense if process is used to make the cell value more accessible
-to ruby code (e.g., transforming a string into an integer).
+1. `colref` can be a string (e.g., `'A'`) or an integer, in which case
+   the first column is one
+ 
+2. you need to declare only the columns you want to import.  For
+   instance, we could skip the declaration for column 1, if 'Date of
+   Birth' is the only data we want to import
+
+3. If `process` and `check` are specified, then `check` will receive
+   the result of invoking `process` on the cell value.  This makes
+   sense if process is used to make the cell value more accessible to
+   ruby code (e.g., transforming a string into an integer).
+   
+
+### Add virtual columns, if you want
+
+Sometimes it is convenient to aggregate or otherwise manipulate the
+data read from each row before doing the actual processing.
+
+For instance, we might have a table with dates of birth, while we are
+really interested in the age of people.
+
+In such cases, we can use virtual column. A **virtual column** allows
+one to add a column to the data read.  The value of the column for
+each row is computed using the values of other cells.
+
+Virtual columns are declared similar to columns.  Thus, for instance,
+the following declaration adds an `age` column to each row of the data
+we read from the previous example:
+
+```ruby
+i.virtual_column :age do
+  process do |row|
+    # `compute_birthday` has to be defined
+    compute_birthday(row[:birthdate])
+  end
+end
+```
+
+Virtual columns are, of course, available to the `mapping` directive
+(see below).
+
+
+### Specify how to process data
 
 Finally we can specify how we process lines, using the `mapping`
 directive.  Mapping takes an arbitrary piece of ruby code, which can
@@ -146,22 +194,26 @@ i.mapping do |row|
 end
 ```
 
-Notice that the data read from a line is stored in a hash which uses
-the column names and stores names in the `:value` key.
+Notice that the data read from each row of our input data is stored in
+a hash.  The hash uses column names as the primary key and stores
+the values in the `:value` key.
 
-Now we are all set and we can start working with the data.
+### Start working with the data
+
+We are now all set and we can start working with the data.
 
 First use `read` or `load` (synonyms), to read all data and put it
-into a `@table` instance variable.  This function uses the `column`
-declarations to read data and executes the `process` and `check`
-functions for each cell read.
+into a `@table` instance variable.
 
 ```ruby
 i.read
 ```
 
-We can now use `errors` to see whether any of the `check` functions
-failed:
+Read applies all the `column` and `virtual_column` declarations and
+buils a hash with the data read.
+
+After reading the file we can use `errors` to see whether any of the
+`check` functions failed:
 
 ```ruby
 array_of_strings = i.errors
@@ -170,29 +222,31 @@ array_of_strings ech do |error_line|
 end
 ```
 
-Now we can process the file with the `process` function, which
-executes the `mapping` directive for each line read from the file.
+Finally we can use the `process` function to execute the `mapping`
+directive to each line read from the file.
 
 ```ruby
 i.process
 ```
 
-If you need to perform more complex elaborations on the data, you can
-also directly access all data read, using the `table` method, which
-returns an array of hashes (see next section for the details).
-
-```ruby
-i.table
-```
-
-For further details and a couple of working examples, look in the
-examples directory.
+Look in the examples directory for further details and a couple of
+working examples.
 
 
 ## Digging deeper
 
-The `read` method fills a `@table` instance variable with an array of
-hashes.  Each hash represents a line of the file. 
+If you need to perform more elaborations on the data which cannot be
+captured with `process` (that is, by processing the data row by row),
+you can also directly access all data read, using the `table` method:
+
+```ruby
+i.read
+i.table
+# an array of hashes (one hash per row)
+```
+
+More in details, the `read` method fills a `@table` instance variable
+with an array of hashes.  Each hash represents a line of the file.
 
 Each hash contains one key per column, following your specification.
 Its value is, in turn, a hash with the following structure:
@@ -205,6 +259,9 @@ Its value is, in turn, a hash with the following structure:
   error: ...      # the result of calling check on the cell processed value
 }
 ```
+
+(Note that virtual columns only store `value` and a Boolean `virtual`,
+which is always `true`.)
 
 Thus, for instance, given the example above:
 
@@ -273,6 +330,7 @@ i.debug 40, filename # like above, but read from filename
 
 Another possibility is getting the value of the `@table` variable,
 which contains all the data read.
+
 
 ## Known Limitations
 

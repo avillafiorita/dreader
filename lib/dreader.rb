@@ -103,11 +103,12 @@ module Dreader
     # the specification of the columns to process
     attr_reader :colspec
     # the data we read
-    attr_reader :array
+    attr_reader :table
 
     def initialize
       @options = {}
       @colspec = []
+      @virtualcols = []
     end
 
     # define a DSL for options
@@ -130,6 +131,19 @@ module Dreader
       column.instance_eval(&block)
 
       @colspec << column.to_hash.merge({name: name})
+    end
+
+    # virtual columns define derived attributes
+    # the code specified in the virtual column is executed after reading
+    # a row and before applying the mapping function
+    #
+    # virtual colum declarations are executed in the order in which
+    # they are defined
+    def virtual_column name, &block
+      column = Column.new
+      column.instance_eval &block
+
+      @virtualcols << column.to_hash.merge({name: name})
     end
 
     # define what we do with each line we read
@@ -216,6 +230,19 @@ module Dreader
     # an empty array is a good news
     def errors
       @errors
+    end
+
+    def virtual_columns
+      # execute the virtual column specification
+      @virtualcols.each do |virtualcol|
+        @table.each do |r|
+          # add the cell to the table
+          r[virtualcol[:name]] = {
+            value: virtualcol[:process].call(r),
+            virtual: true,
+          }
+        end
+      end
     end
 
     # apply the mapping code to the array
