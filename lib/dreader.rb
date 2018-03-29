@@ -246,10 +246,12 @@ module Dreader
     end
 
     # apply the mapping code to the array
-    # it makes sense to invoke it only 
+    # it makes sense to invoke it only once
+    #
+    # the mapping is applied only if it defined
     def process
       @table.each do |r|
-        @mapping.call(r)
+        @mapping.call(r) if @mapping
       end
     end
 
