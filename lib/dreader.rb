@@ -212,10 +212,10 @@ module Dreader
       end
 
       first_row = @options[:first_row] || 1
-      puts "I will read records #{first_row} to #{n} from #{filename || @options[:filename]}"
       last_row = first_row + n - 1
+      puts "I will read rows #{first_row} to #{last_row} (#{n} records) from '#{filename || @options[:filename]}'"
       (first_row..last_row).each do |row_number|
-        puts "Record #{row_number} is:"
+        puts "Row #{row_number} is:"
         r = Hash.new
         @colspec.each_with_index do |colspec, index|
           cell = sheet.cell(row_number, colspec[:colref])
