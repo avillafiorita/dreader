@@ -221,7 +221,7 @@ module Dreader
           cell = sheet.cell(row_number, colspec[:colref])
           colname = colspec[:name]
 
-          puts "  Field #{colname}: column %d, value \"#{cell}\"" % colspec[:colref]
+          puts "  #{colname} => '#{cell}' (column: '#{colspec[:colref]}')"
         end
       end
     end
