@@ -156,16 +156,25 @@ module Dreader
     end
 
     # read a file and store it internally
-    # return the data we read in the form of an array of hashes
-    def read filename = nil
-      spreadsheet = Dreader::Engine.open_spreadsheet (filename || @options[:filename])
-      sheet = spreadsheet.sheet(@options[:sheet] || 0)
+    #
+    # @param hash, a hash, possibly overriding any of the parameters
+    #              set in the initial options.  This allows you, for
+    #              instance, to apply the same column specification to
+    #              different files and different sheets
+    #
+    # @return the data read from filename, in the form of an array of
+    #         hashes
+    def read args
+      hash = args || {}
+
+      spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename] || @options[:filename])
+      sheet = spreadsheet.sheet(hash[:sheet] || @options[:sheet] || 0)
 
       @table = Array.new
       @errors = Array.new
 
-      first_row = @options[:first_row] || 1
-      last_row = @options[:last_row] || sheet.last_row
+      first_row = hash[:first_row] || @options[:first_row] || 1
+      last_row = hash[:last_row] || @options[:last_row] || sheet.last_row
 
       (first_row..last_row).each do |row_number|
 
