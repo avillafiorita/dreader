@@ -89,7 +89,7 @@ column reference:
 
 ```ruby
 # we will access column A in Ruby code using :name
-i.column :name
+i.column :name do
   colref 'A'
 end
 ```
