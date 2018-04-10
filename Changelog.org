@@ -1,0 +1,9 @@
+* Version 0.4.1
+** fixed an issue with ~read~: it always required a hash as input
+** changed syntax of ~debug~, which now accepts a hash as argument
+   This makes its syntax similar to ~read~.
+** improved output of ~debug~
+   By default ~debug~ now prints the output of ~process~ and ~check~.
+   You can disable this feature by passing ~process: false~ and/or ~check:
+   false~ to the ~debug~.  Notice that ~check~ implies ~process~.
+

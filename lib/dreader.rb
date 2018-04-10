@@ -164,20 +164,19 @@ module Dreader
     #
     # @return the data read from filename, in the form of an array of
     #         hashes
-    def read args
-      hash = args || {}
+    def read args = {}
+      hash = @options.merge(args)
 
-      spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename] || @options[:filename])
-      sheet = spreadsheet.sheet(hash[:sheet] || @options[:sheet] || 0)
+      spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename])
+      sheet = spreadsheet.sheet(hash[:sheet] || 0)
 
       @table = Array.new
       @errors = Array.new
 
-      first_row = hash[:first_row] || @options[:first_row] || 1
-      last_row = hash[:last_row] || @options[:last_row] || sheet.last_row
+      first_row = hash[:first_row] || 1
+      last_row = hash[:last_row] || sheet.last_row
 
       (first_row..last_row).each do |row_number|
-
         r = Hash.new
         @colspec.each_with_index do |colspec, index|
           cell = sheet.cell(row_number, colspec[:colref])
@@ -208,29 +207,55 @@ module Dreader
 
     # show to stdout the first `n` records we read from the file given the current
     # configuration
-    def debug n = 10, filename = nil
-      spreadsheet = Dreader::Engine.open_spreadsheet (filename || @options[:filename])
-      sheet = spreadsheet.sheet(@options[:sheet] || 0)
+    def debug args = {}
+      hash = @options.merge(args)
+
+      # apply some defaults, if not defined in the options
+      hash[:process] = true if not hash.has_key? :process # shall we apply the process function?
+      hash[:check] = true if not hash.has_key? :check     # shall we check the data read?
+      hash[:n] = 10 if not hash[:n]
+
+      spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename])
+      sheet = spreadsheet.sheet(hash[:sheet] || 0)
 
       puts "Current configuration:"
       @options.each do |k, v|
         puts "  #{k}: #{v}"
       end
-      if filename and @options[:filename] and filename != @options[:filename]
-        puts "Warning: you asked me to load a file different from the one specified in the otptions."
-      end
 
-      first_row = @options[:first_row] || 1
+      puts "Configuration used by debug:"
+      hash.each do |k, v|
+        puts "  #{k}: #{v}"
+      end
+     
+      n = hash[:n]
+      first_row = hash[:first_row] || 1
       last_row = first_row + n - 1
-      puts "I will read rows #{first_row} to #{last_row} (#{n} records) from '#{filename || @options[:filename]}'"
+
+      puts "  Last row (according to roo): #{sheet.last_row}"
+      puts "  Number of rows I will read in this session: #{n} (from #{first_row} to #{last_row})"
+      
       (first_row..last_row).each do |row_number|
         puts "Row #{row_number} is:"
         r = Hash.new
         @colspec.each_with_index do |colspec, index|
-          cell = sheet.cell(row_number, colspec[:colref])
           colname = colspec[:name]
+          cell = sheet.cell(row_number, colspec[:colref])
 
-          puts "  #{colname} => '#{cell}' (column: '#{colspec[:colref]}')"
+          processed_str = ""
+          checked_str = ""
+          
+          if hash[:process]
+            processed = colspec[:process] ? colspec[:process].call(cell) : cell
+            processed_str = "processed: '#{processed}' (#{processed.class})"
+          end
+          if hash[:check]
+            processed = colspec[:process] ? colspec[:process].call(cell) : cell
+            check = colspec[:check] ? colspec[:check].call(processed) : "no check specified"
+            checked_str = "checked: '#{check}'"
+          end
+
+          puts "  #{colname} => orig: '#{cell}' (#{cell.class}) #{processed_str} #{checked_str} (column: '#{colspec[:colref]}')"
         end
       end
     end

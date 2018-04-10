@@ -43,6 +43,10 @@ importer.column :population do |col|
     value.gsub(",", "").to_i
   end
 
+  col.check do |value|
+    value > 0
+  end
+
 end
 
 cities = []
@@ -67,7 +71,11 @@ end
 
 # print to stdout what we told dreader to read
 # (useful only for ... debugging!)
-importer.debug 10
+importer.debug n: 10
+
+# check some other features of debug:
+# disable processing and debug (e.g., to analyze the raw data read)
+importer.debug process: false, check: false
 
 # load and process
 importer.load

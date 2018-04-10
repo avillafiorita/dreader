@@ -33,7 +33,7 @@ i.mapping do |row|
   puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
 end
 
-i.read "Birthdays.ods"
+i.read filename: "Birthdays.ods"
 i.virtual_columns
 i.process
 

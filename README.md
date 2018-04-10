@@ -72,8 +72,9 @@ end
 where:
 
 * (optional) `filename` is the file to read.  If not specified, you
-  will have to supply a filename when loading the file.  The extension
-  determines the file type.  **Use `tsv` for tab-separated files.**
+  will have to supply a filename when loading the file (see `read`,
+  below).  The extension determines the file type.  **Use `tsv` for
+  tab-separated files.**
 * (optional) `first_row` is the first line to read (use `2` if your
   file has a header)
 * (optional) `last_row` is the last line to read. If not specified, we
@@ -138,14 +139,18 @@ end
 
 **Remarks:**
 
-1. `colref` can be a string (e.g., `'A'`) or an integer, in which case
+1. the column name can be anything ruby can use as a Hash key.  You
+   can use symbols, strings, and even object instances, if you wish to
+   do so.
+
+2. `colref` can be a string (e.g., `'A'`) or an integer, in which case
    the first column is one
  
-2. you need to declare only the columns you want to import.  For
+3. you need to declare only the columns you want to import.  For
    instance, we could skip the declaration for column 1, if 'Date of
    Birth' is the only data we want to import
 
-3. If `process` and `check` are specified, then `check` will receive
+4. If `process` and `check` are specified, then `check` will receive
    the result of invoking `process` on the cell value.  This makes
    sense if process is used to make the cell value more accessible to
    ruby code (e.g., transforming a string into an integer).
@@ -198,6 +203,7 @@ Notice that the data read from each row of our input data is stored in
 a hash.  The hash uses column names as the primary key and stores
 the values in the `:value` key.
 
+
 ### Start working with the data
 
 We are now all set and we can start working with the data.
@@ -209,8 +215,8 @@ into a `@table` instance variable.
 i.read
 ```
 
-Read applies all the `column` and `virtual_column` declarations and
-buils a hash with the data read.
+**Read applies all the `column` and `virtual_column` declarations and
+builds a hash with the data read.**
 
 After reading the file we can use `errors` to see whether any of the
 `check` functions failed:
@@ -231,6 +237,17 @@ i.process
 
 Look in the examples directory for further details and a couple of
 working examples.
+
+**Remark.** You can override some of the defaults by passing a hash as
+argument to read.  For instance:
+
+```ruby
+i.read filename: another_filepath
+```
+
+will read data from `another_filepath`, rather than from the filename
+specified in the options.  This might be useful, for instance, if the
+same specification has to be used for different files.
 
 
 ## Digging deeper
@@ -324,12 +341,29 @@ shows them to standard output:
 
 ```ruby
 i.debug
-i.debug 40 # read 40 lines (from first_row, if the option is declared)
-i.debug 40, filename # like above, but read from filename
+i.debug n: 40 # read 40 lines (from first_row, if the option is declared)
+i.debug n: 40, filename: filepath # like above, but read from filepath
 ```
 
 Another possibility is getting the value of the `@table` variable,
 which contains all the data read.
+
+By default `debug` invokes the `process` and `check` directives.  Pass
+the following options, if you want to disable this behavior; this
+might be useful, for instance, if you intend to check only what data
+is read:
+
+```ruby
+i.debug process: false, debug: false
+```
+
+Notice that `check` implies `process`, since `check` is invoked on the
+output of the `process` directive.`
+
+
+## Changelog
+
+See [[Changelog]].
 
 
 ## Known Limitations
@@ -342,6 +376,7 @@ At the moment:
   consequence tab-separated files must have the `.tsv` extension to be
   correctly parsed.
 - some testing wouldn't hurt.
+
 
 ## Known Bugs
 
