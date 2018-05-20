@@ -46,7 +46,7 @@ Or install it yourself as:
 
 ## Usage
 
-### Declare the file you want to read
+### Declare what file you want to read
 
 Require `dreader` and declare an instance of the `Dreader::Engine` class:
 
@@ -137,6 +137,44 @@ end
 # we are done with our declarations)
 ```
 
+If there are different columns that you want to read and process in
+the same way, you can use the method `bulk_declare`, which accepts a
+hash as input.
+
+For instance:
+
+```ruby
+i.bulk_declare {a: 'A', b: 'B'}
+```
+
+is equivalent to:
+
+```ruby
+i.column :a do
+  colref 'A'
+end
+
+i.column :b do
+  colref 'B'
+end
+```
+
+The method also accepts a code block, which allows to define a common
+`process` function for all columns.  In case, **don't forget to put
+the hash in parentheses, or the Ruby parser won't be able to
+distinguish the hash from the code block.** For instance:
+
+```ruby
+i.bulk_declare({a: 'A', b: 'B'}) do
+  process do |cell|
+    ...
+  end
+end
+```
+
+There is an example of `bulk_declare` in the examples directory:
+([us_cities_bulk_declare.rb](examples/wikipedia_us_cities/us_cities_bulk_declare.rb)).
+
 **Remarks:**
 
 1. the column name can be anything ruby can use as a Hash key.  You
@@ -146,7 +184,7 @@ end
 2. `colref` can be a string (e.g., `'A'`) or an integer, in which case
    the first column is one
  
-3. you need to declare only the columns you want to import.  For
+3. **you need to declare only the columns you want to import.**  For
    instance, we could skip the declaration for column 1, if 'Date of
    Birth' is the only data we want to import
 
@@ -215,9 +253,6 @@ into a `@table` instance variable.
 i.read
 ```
 
-**Read applies all the `column` and `virtual_column` declarations and
-builds a hash with the data read.**
-
 After reading the file we can use `errors` to see whether any of the
 `check` functions failed:
 
@@ -226,6 +261,13 @@ array_of_strings = i.errors
 array_of_strings ech do |error_line|
   puts error_line
 end
+```
+
+We can then use `virtual_columns` to process data and generate the
+virtual columns:
+
+```ruby
+i.virtual_columns
 ```
 
 Finally we can use the `process` function to execute the `mapping`
@@ -290,12 +332,10 @@ i.table
     age:  { value: 31, row_number: 2, col_number: 2, errors: nil } } ]
 ```
 
-## Simplifying the data read
+## Simplifying the hash with the data read
 
 The `Dreader::Util` class provides some functions to simplify and
 restructure the hashes built by `dreader`.
-
-More in details:
 
 `Dreader::Util.simplify hash` simplifies the hash passed as input by
 removing all information but the value and making the value
@@ -309,14 +349,35 @@ Dreader::Util.simplify i.table[0]
 `Dreader::Util.slice hash, keys` and `Dreader::Util.slice hash,
 keys`, where `keys` is an arrays of keys, are respectively used to
 select or remove some keys from `hash`.
+
+```ruby
+i.table[0]
+{ name: { value: "John", row_number: 1, col_number: 1, errors: nil },
+  age:  { value: 30, row_number: 1, col_number: 2, errors: nil }}
+
+Dreader::Util.slice i.table[0], :name
+{name: { value: "John", row_number: 1, col_number: 1, errors: nil}
+
+Dreader::Util.clean i.table[0], :name
+{age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
+```  
+
+The methods `slice` and `clean` are more useful when used in
+conjuction with `simplify`:
   
 ```ruby
-Dreader::Util.slice i.table[0], [:age]
+hash = Dreader::Util.simplify i.table[0]
+{name: "John", age: 30}
+
+Dreader::Util.slice hash, [:age]
 {age: 30}
   
-Dreader::Util.clean i.table[0], [:age]
+Dreader::Util.clean hash, [:age]
 {name: "John"}
 ```
+
+Notice that the output produced by `slice` and `simplify` is a has
+which can be used to create an `ActiveRecord` object.
     
 Finally, the `Dreader::Util.restructure` method helps building hashes
 to create

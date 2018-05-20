@@ -70,8 +70,9 @@ module Dreader
     end
 
     # an alias for Hash.slice
-    def self.slice hash, *keys 
-      hash.slice keys
+    # keys is an array of keys
+    def self.slice hash, keys 
+      hash.slice *keys
     end
 
     # remove all `keys` from `hash`
@@ -102,9 +103,11 @@ module Dreader
     attr_reader :options
     # the specification of the columns to process
     attr_reader :colspec
+    # the specification of the virtual columns
+    attr_reader :virtualcols
     # the data we read
     attr_reader :table
-
+    
     def initialize
       @options = {}
       @colspec = []
@@ -132,6 +135,51 @@ module Dreader
 
       @colspec << column.to_hash.merge({name: name})
     end
+
+    # bulk declare columns we intend to read
+    #
+    # - hash is a hash in the form { symbolic_name: colref }
+    #
+    # i.bulk_declare {name: 'B', age: 'C'} is equivalent to:
+    # 
+    # i.column :name do
+    #   colref 'B'
+    # end
+    # i.column :age do
+    #   colref 'C'
+    # end
+    #
+    # i.bulk_declare {name: 'B', age: 'C'} do
+    #   process do |cell|
+    #     cell.strip
+    #   end
+    # end
+    #
+    # is equivalent to:
+    #
+    # i.column :name do
+    #   colref 'B'
+    #   process do |cell|
+    #     cell.strip
+    #   end
+    # end
+    # i.column :age do
+    #   colref 'C'
+    #   process do |cell|
+    #     cell.strip
+    #   end
+    # end
+    def bulk_declare hash, &block 
+      hash.keys.each do |key|
+        column = Column.new
+        column.colref hash[key]
+        if block
+          column.instance_eval(&block)
+        end
+        @colspec << column.to_hash.merge({name: key})
+      end
+    end
+
 
     # virtual columns define derived attributes
     # the code specified in the virtual column is executed after reading
@@ -165,7 +213,12 @@ module Dreader
     # @return the data read from filename, in the form of an array of
     #         hashes
     def read args = {}
-      hash = @options.merge(args)
+      if args.class == Hash
+        hash = @options.merge(args)
+      else
+        puts "dreader error at #{__callee__}: this function takes a Hash as input"
+        exit
+      end
 
       spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename])
       sheet = spreadsheet.sheet(hash[:sheet] || 0)
@@ -187,13 +240,23 @@ module Dreader
           r[colname][:row_number] = row_number
           r[colname][:col_number] = colspec[:colref]
 
-          r[colname][:value] = value = colspec[:process] ? colspec[:process].call(cell) : cell
+          begin
+            r[colname][:value] = value = colspec[:process] ? colspec[:process].call(cell) : cell
+          rescue => e
+            puts "dreader error at #{__callee__}: 'process' specification for :#{colname} raised an exception at row #{row_number} (col #{index + 1}, value: #{cell})"
+            raise e
+          end
 
-          if colspec[:check] and not colspec[:check].call(value) then
-            r[colname][:error] = true
-            @errors << "Error: value \"#{cell}\" for #{colname} at row #{row_number} (col #{index + 1}) does not pass the check function"
-          else
-            r[colname][:error] = false
+          begin
+            if colspec[:check] and not colspec[:check].call(value) then
+              r[colname][:error] = true
+              @errors << "dreader error at #{__callee__}: value \"#{cell}\" for #{colname} at row #{row_number} (col #{index + 1}) does not pass the check function"
+            else
+              r[colname][:error] = false
+            end
+          rescue => e
+            puts "dreader error at #{__callee__}: 'check' specification for :#{colname} raised an exception at row #{row_number} (col #{index + 1}, value: #{cell})"
+            raise e
           end
         end
 
@@ -205,10 +268,34 @@ module Dreader
 
     alias_method :load, :read
 
+    # get (processed) row number
+    # 
+    # - row_number is the row to get: index starts at 1.
+    #
+    # get_row(1) get the first line read, that is, the row specified
+    # by `first_row` in `options` (or in read)
+    #
+    # You need to invoke read first
+    def get_row row_number
+      if row_number > @table.size
+        puts "dreader error at #{__callee__}: 'row_number' is out of range (did you invoke read first?)"
+        exit
+      elsif row_number <= 0
+        puts "dreader error at #{__callee__}: 'row_number' is zero or negative (first row is 1)."
+      else
+        @table[row_number - 1]
+      end
+    end
+
     # show to stdout the first `n` records we read from the file given the current
     # configuration
     def debug args = {}
-      hash = @options.merge(args)
+      if args.class == Hash
+        hash = @options.merge(args)
+      else
+        puts "dreader error at #{__callee__}: this function takes a Hash as input"
+        exit
+      end
 
       # apply some defaults, if not defined in the options
       hash[:process] = true if not hash.has_key? :process # shall we apply the process function?
@@ -246,13 +333,23 @@ module Dreader
           checked_str = ""
           
           if hash[:process]
-            processed = colspec[:process] ? colspec[:process].call(cell) : cell
-            processed_str = "processed: '#{processed}' (#{processed.class})"
+            begin
+              processed = colspec[:process] ? colspec[:process].call(cell) : cell
+              processed_str = "processed: '#{processed}' (#{processed.class})"
+            rescue => e
+              puts "dreader error at #{__callee__}: 'check' specification for :#{colname} raised an exception at row #{row_number} (col #{index + 1}, value: #{cell})"
+              raise e
+            end
           end
           if hash[:check]
-            processed = colspec[:process] ? colspec[:process].call(cell) : cell
-            check = colspec[:check] ? colspec[:check].call(processed) : "no check specified"
-            checked_str = "checked: '#{check}'"
+            begin
+              processed = colspec[:process] ? colspec[:process].call(cell) : cell
+              check = colspec[:check] ? colspec[:check].call(processed) : "no check specified"
+              checked_str = "checked: '#{check}'"
+            rescue => e
+              puts "dreader error at #{__callee__}: 'check' specification for #{colname} at row #{row_number} raised an exception (col #{index + 1}, value: #{cell})"
+              raise e
+            end
           end
 
           puts "  #{colname} => orig: '#{cell}' (#{cell.class}) #{processed_str} #{checked_str} (column: '#{colspec[:colref]}')"
@@ -268,13 +365,18 @@ module Dreader
 
     def virtual_columns
       # execute the virtual column specification
-      @virtualcols.each do |virtualcol|
-        @table.each do |r|
-          # add the cell to the table
-          r[virtualcol[:name]] = {
-            value: virtualcol[:process].call(r),
-            virtual: true,
-          }
+      @table.each do |r|
+        @virtualcols.each do |virtualcol|
+          begin
+            # add the cell to the table
+            r[virtualcol[:name]] = {
+              value: virtualcol[:process].call(r),
+              virtual: true,
+            }
+          rescue => e
+            puts "dreader error at #{__callee__}: 'process' specification for :#{virtualcol[:name]} raised an exception at row #{r[r.keys.first][:row_number]}"
+            raise e
+          end
         end
       end
     end
