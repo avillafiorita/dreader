@@ -19,7 +19,7 @@ Rails application, but the gem can used in any Ruby application.
 
 The gem should be relatively easy to use, despite its name. (Dread
 stands for *d*ata *r*eader)}
-  spec.homepage      = "http://github.com/avillafiorita/dreader"
+  spec.homepage      = "https://ict4g.net/gitea/adolfo/dreader"
   spec.license       = "MIT"
 
   spec.files         = `git ls-files -z`.split("\x0").reject do |f|
