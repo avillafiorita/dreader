@@ -109,10 +109,12 @@ To write an import function with Dreader:
 
 - Declare which is the input file and where we can find data (Sheet
   and first row)
-- Declare the content of columns and how to parse them
-- Add virtual columns, that is columns computed from other values
+- Declare the content of columns and how to check raw data, parse data,
+  and check parsed data
+- Add virtual columns, that is, columns computed from other values
   in the row
-- Specify how to process data each line (if you can process by line)
+- Specify how to process data each line.  This is, for instance, where you
+  put together columns into a record
 - Do the processing
 
 Each step is described in more details in the following sections.
@@ -175,7 +177,7 @@ There are two notations:
   end
 
   # Second notation, a hash is passed in the name
-  i.column name: 'A' do
+  i.column({ name: 'A' }) do
   end
 #+END_EXAMPLE
 
@@ -191,6 +193,13 @@ The =column= declaration can contain three Ruby blocks:
   strip a string)
 - and =check= performs a check on the =process=ed data, to check for errors
   (For instance, that a number is in a given range).
+
+Additionally, two strings/symbols can be used to further specify error
+messages:
+
+- =check_raw_message= can be used to specify the error message when
+  =check_raw= fails
+- =check_message= can be used to specify the error message when =check= fails
   
 #+begin_quote
   =process= is always executed before =check=. If you want to check raw data
@@ -314,6 +323,33 @@ read from the previous example:
 Virtual columns are, of course, available to the =mapping= directive
 (see below).
 
+*** Check a row before processing
+
+If you need to check data by row (rather than cell by cell), you can use a
+virtual column.
+
+The virtual column definition will contain code that returns a Boolean. It is
+your responsibility to check that the =:value= of the column is actually =true=,
+before applying the mapping.
+
+#+begin_example ruby
+i.virtual_column :global_check do
+  doc "Name or Surname must exist"
+  process do |row|
+    row[:name] || row[:surname]
+  end
+end
+#+end_example
+
+Notice that you can check the value in the =mapping= directive, that is:
+
+#+begin_example ruby
+i.mapping do |row|
+  unless row[:global_check][:value] == false
+  [...]
+end
+#+end_example
+
 *** Specify how to process each line
 
 Finally the =mapping= directive specifies what to do with each line
@@ -333,6 +369,9 @@ value of column =:age= and prints them to standard output
 The data read from each row of our input data is stored in a
 hash. The hash uses column names as the primary key and stores the
 values in the =:value= key.
+
+
+
 
 *** Do the processing
 
