@@ -261,7 +261,7 @@ module Dreader
           r[colname][:row_number] = row_number
           r[colname][:col_number] = colspec[:colref]
 
-          coord = "row #{row_number} (col #{index + 1}, value: #{cell})"
+          coord = "row #{row_number} (col #{colspec[:colref]}, value: #{cell})"
 
           # check raw data
           begin
