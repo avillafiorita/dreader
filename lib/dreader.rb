@@ -312,14 +312,14 @@ module Dreader
       spreadsheet = Dreader::Engine.open_spreadsheet(hash[:filename])
       sheet = spreadsheet.sheet(hash[:sheet] || 0)
 
-      @logger.debug "Current configuration:"
+      @logger.info "Current configuration:"
       @options.each do |key, value|
-        @logger.debug "  #{key}: #{value}"
+        @logger.info "  #{key}: #{value}"
       end
 
-      @logger.debug "Configuration used by debug:"
+      @logger.info "Configuration used by debug:"
       hash.each do |key, value|
-        @logger.debug "  #{key}: #{value}"
+        @logger.info "  #{key}: #{value}"
       end
      
       n = hash[:n]
