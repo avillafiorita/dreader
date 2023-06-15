@@ -164,17 +164,38 @@ where:
 *** Declare the content of columns and how to parse them
 
 Declare the columns you want to read by assigning them a name and a
-column reference:
+column reference.
+
+There are two notations:
 
 #+BEGIN_EXAMPLE ruby
-  # we will access column A of the input file in Ruby code using :name
+  # First notation, colref is put in the block
   i.column :name do
     colref 'A'
   end
+
+  # Second notation, a hash is passed in the name
+  i.column name: 'A' do
+  end
 #+END_EXAMPLE
 
-You can also specify two ruby blocks, =process= and =check= to
-pre-process data and to check for errors.
+The reference to a column can either be a letter or a number. First column
+is ='A'= or =1=.
+
+The =column= declaration can contain three Ruby blocks:
+
+- =check_raw= checks raw data as read from the input file. It can be used, for
+  instance, to verify presence of a value in the input file
+- =process= can be used to transform data into something closer to the input
+  data required for the importing (e.g., it can be used for downcase or
+  strip a string)
+- and =check= performs a check on the =process=ed data, to check for errors
+  (For instance, that a number is in a given range).
+  
+#+begin_quote
+  =process= is always executed before =check=. If you want to check raw data
+  use the =check_raw= directive.
+#+end_quote
 
 For instance, given the tabular data:
 
@@ -227,8 +248,9 @@ we could use the following declaration to specify the data to read:
    (e.g., transforming a string into an integer).
 #+END_NOTES
 
-If there are different columns that have to be read and processed in
-the same way, =bulk_declare= allows for a more compact representation:
+If there are different columns that have to be read and processed in the same
+way, =bulk_declare= (or, equivalently =columns= --- notice the plural form)
+allows for a more compact representation:
 
 #+BEGIN_EXAMPLE ruby
   i.bulk_declare { a: 'A', b: 'B' }
@@ -250,7 +272,7 @@ is equivalent to:
 =process= and =check= declarations:
 
 #+BEGIN_EXAMPLE ruby
-  i.bulk_declare( {a: 'A', b: 'B'} ) do
+  i.bulk_declare({ a: 'A', b: 'B' }) do
     process do |cell|
       ...
     end
@@ -525,13 +547,13 @@ records from the input file(s), and shows the records read:
   i.debug n: 40, filename: filepath # like above, but read from filepath
 #+END_EXAMPLE
 
-By default =debug= invokes the =process= and =check= directives. Pass
-the following options, if you want to disable this behavior; this
-might be useful, for instance, if you intend to check only what data
-is read:
+By default =debug= invokes the =check_raw=, =process=, and =check=
+directives. Pass the following options, if you want to disable this behavior;
+this might be useful, for instance, if you intend to check only what data is
+read:
 
 #+BEGIN_EXAMPLE ruby
-  i.debug process: false, debug: false
+  i.debug process: false, check: false
 #+END_EXAMPLE
 
 Notice that =check= implies =process=, since =check= is invoked on the
