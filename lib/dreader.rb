@@ -14,6 +14,10 @@ module Dreader
       @colref = colref
     end
 
+    def check_raw(&block)
+      @check_raw = block
+    end
+
     def process(&block)
       @process = block
     end
@@ -23,7 +27,13 @@ module Dreader
     end
 
     def to_hash
-      { process: @process, check: @check, colref: @colref, doc: @doc }
+      {
+        check_raw: @check_raw,
+        process: @process,
+        check: @check,
+        colref: @colref,
+        doc: @doc
+      }
     end
   end
 
@@ -251,6 +261,27 @@ module Dreader
 
           coord = "row #{row_number} (col #{index + 1}, value: #{cell})"
 
+          # check raw data
+          begin
+            if colspec[:check_raw] && !colspec[:check_raw].call(value)
+              r[colname][:error] = true
+              @errors << {
+                callee: __callee__,
+                cell_value: cell,
+                colname: colname,
+                row: row_number
+                col: colspec[:colref]
+                message: :check_raw_failed
+              }
+            else
+              r[colname][:error] = false
+            end
+          rescue => e
+            @logger.error "#{__callee__}: 'check_raw' for :#{colname} raised an exception at #{coord}"
+            raise e
+          end
+
+          # process data
           begin
             r[colname][:value] = value = colspec[:process] ? colspec[:process].call(cell) : cell
           rescue => e
@@ -284,8 +315,8 @@ module Dreader
     # second row includes the documentation string, to document values in
     # the columns
     def generate_template(hash = {})
-      @options = @options.merge(hash)
-      filename = hash[:template_filename]
+      options = @options.merge(hash)
+      filename = options[:template_filename]
 
       workbook = FastExcel.open(filename, constant_memory: true)
       worksheet = workbook.add_worksheet("Template")
@@ -337,19 +368,20 @@ module Dreader
     # configuration
     def debug(args = {})
       if args.instance_of?(Hash)
-        full_options = @options.merge(args)
+        options = @options.merge(args)
       else
         @logger.error "#{__callee__}: this function takes a Hash as input"
         exit
       end
 
       # apply some defaults, if not defined in the options
-      full_options[:process] = true unless full_options.key?(:process)
-      full_options[:check] = true unless full_options.key?(:check)
-      full_options[:n] ||= 10 unless full_options[:n]
+      [:check_raw, :process, :check].map do |key|
+        options[key] = true unless options.key?(key)
+      end
+      options[:n] ||= 10 unless options[:n]
 
-      spreadsheet = Dreader::Engine.open_spreadsheet(full_options[:filename])
-      sheet = spreadsheet.sheet(full_options[:sheet] || 0)
+      spreadsheet = Dreader::Engine.open_spreadsheet(options[:filename])
+      sheet = spreadsheet.sheet(options[:sheet] || 0)
 
       @logger.info "Current configuration:"
       @options.each do |key, value|
@@ -357,16 +389,16 @@ module Dreader
       end
 
       @logger.info "Configuration used by debug:"
-      full_options.each do |key, value|
+      options.each do |key, value|
         @logger.info "  #{key}: #{value}"
       end
       
-      n = full_options[:n]
-      first_row = full_options[:first_row] || 1
+      n = options[:n]
+      first_row = options[:first_row] || 1
       last_row = first_row + n - 1
 
-      @logger.info "  Last row (according to roo): #{sheet.last_row}"
-      @logger.info "  Number of rows I will read in this session: #{n} (from #{first_row} to #{last_row})"
+      @logger.info "Last row (according to roo): #{sheet.last_row}"
+      @logger.info "Number of rows in this session: #{n} (from #{first_row} to #{last_row})"
       
       (first_row..last_row).each do |row_number|
         puts "Row #{row_number} is:"
@@ -380,22 +412,33 @@ module Dreader
           
           coord = "row #{row_number} (col #{index + 1}, value: #{cell})"
 
-          if full_options[:process]
+          if options[:check_raw]
+            begin
+              check = colspec[:check_raw] ? colspec[:check_raw].call(cell) : "no check_raw specified"
+              checked_str = "checked: '#{check}'"
+            rescue => e
+              @logger.error "#{__callee__}: 'check_raw' for #{colname} raised an exception at #{coord}"
+              raise e
+            end
+          end
+
+          if options[:process]
             begin
               processed = colspec[:process] ? colspec[:process].call(cell) : cell
               processed_str = "processed: '#{processed}' (#{processed.class})"
             rescue => e
-              @logger.error "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
+              @logger.error "#{__callee__}: 'check' for :#{colname} raised an exception at #{coord}"
               raise e
             end
           end
-          if full_options[:check]
+
+          if options[:check]
             begin
               processed = colspec[:process] ? colspec[:process].call(cell) : cell
               check = colspec[:check] ? colspec[:check].call(processed) : "no check specified"
               checked_str = "checked: '#{check}'"
             rescue => e
-              @logger.error "#{__callee__}: 'check' specification for #{colname} raised an exception at #{coord}"
+              @logger.error "#{__callee__}: 'check' for #{colname} raised an exception at #{coord}"
               raise e
             end
           end
