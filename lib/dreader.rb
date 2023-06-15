@@ -18,6 +18,10 @@ module Dreader
       @check_raw = block
     end
 
+    def check_raw_message(msg)
+      @check_raw_message = msg
+    end
+
     def process(&block)
       @process = block
     end
@@ -26,11 +30,17 @@ module Dreader
       @check = block
     end
 
+    def check_message(msg)
+      @check_message = msg
+    end
+
     def to_hash
       {
         check_raw: @check_raw,
+        check_raw_message: @check_raw_message,
         process: @process,
         check: @check,
+        check_message: @check_message,
         colref: @colref,
         doc: @doc
       }
@@ -108,6 +118,11 @@ module Dreader
     def self.prepend(hash, key)
       { key => hash }
     end
+
+    # get all keys with
+    def self.errors(hash)
+      hash.values.map { |value| value[:errors] }.any?(false)
+    end
   end
 
   #
@@ -153,7 +168,7 @@ module Dreader
       column.instance_eval(&block)
 
       if name.instance_of?(Hash)
-        @colspec << column.to_hash.merge({ name: name.key, colref: name.value })
+        @colspec << column.to_hash.merge({ name: name.keys.first, colref: name.values.first })
       else
         @colspec << column.to_hash.merge({ name: name })
       end
@@ -269,15 +284,15 @@ module Dreader
 
           # check raw data
           begin
-            if colspec[:check_raw] && !colspec[:check_raw].call(value)
+            if colspec[:check_raw] && !colspec[:check_raw].call(cell)
               r[colname][:error] = true
               @errors << {
                 callee: __callee__,
                 cell_value: cell,
                 colname: colname,
-                row: row_number
-                col: colspec[:colref]
-                message: :check_raw_failed
+                row: row_number,
+                col: colspec[:colref],
+                message: colspec[:check_raw_message] || :check_raw_failed
               }
             else
               r[colname][:error] = false
@@ -303,12 +318,12 @@ module Dreader
                 callee: __callee__,
                 cell_value: cell,
                 colname: colname,
-                row: row_number
-                col: colspec[:colref]
-                message: :check_failed
+                row: row_number,
+                col: colspec[:colref],
+                message: colspeck[:check_message] || :check_failed
               }
             else
-              r[colname][:error] = false
+              r[colname][:error] = r[colname][:error] ? r[colname][:error] : false
             end
           rescue => e
             @logger.error "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
