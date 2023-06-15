@@ -324,6 +324,34 @@ module Dreader
 
     alias load read
 
+    def correct_headers(hash = {})
+      output = compare_headers
+      output.values.map { |x| x[:correct] }.all?(true)
+    end
+
+    def compare_headers(hash = {})
+      options = @options.merge(hash)
+
+      spreadsheet = Dreader::Engine.open_spreadsheet(options[:filename])
+      sheet = spreadsheet.sheet(options[:sheet] || 0)
+      header_row_number = options[:first_row] - 1 || 1
+
+      output_hash = {}
+      @colspec.map do |colspec|
+        cell = sheet.cell(row_number, colspec[:colref])
+        human_readable = colspec[:name].to_s.split("_").map(&:capitalize).join(" ")
+
+        output_hash[colspec[:colref]] = {
+          header_in_spec: colspec[:name],
+          human_readable: human_readable,
+          header_in_file: cell,
+          correct: cell == human_readable
+        }
+      end
+
+      output_hash
+    end
+
     # generate a template from the column specification
     # first row is a header, determined by colspec
     # second row includes the documentation string, to document values in
