@@ -215,6 +215,7 @@ module Dreader
     # @return the data read from filename, in the form of an array of
     #         hashes
     def read(args = {})
+      
       if args.class == Hash
         hash = @options.merge(args)
       else
@@ -227,6 +228,9 @@ module Dreader
 
       @table = []
       @errors = []
+
+      @logger = hash[:logger] if hash[:logger]
+      @logger.level = hash[:logger_level] if hash[:logger_level]
 
       first_row = hash[:first_row] || 1
       last_row = hash[:last_row] || sheet.last_row
