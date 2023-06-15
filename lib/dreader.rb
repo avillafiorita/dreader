@@ -152,7 +152,11 @@ module Dreader
       column = Column.new
       column.instance_eval(&block)
 
-      @colspec << column.to_hash.merge({ name: name })
+      if name.instance_of?(Hash)
+        @colspec << column.to_hash.merge({ name: name.key, colref: name.value })
+      else
+        @colspec << column.to_hash.merge({ name: name })
+      end
     end
 
     # bulk declare columns we intend to read
