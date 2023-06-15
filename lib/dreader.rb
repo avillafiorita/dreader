@@ -1,5 +1,6 @@
 require "dreader/version"
 require "roo"
+require "logger"
 
 module Dreader
   # service class to implement the column DSL language
@@ -112,6 +113,9 @@ module Dreader
       @options = {}
       @colspec = []
       @virtualcols = []
+
+      @logger = Logger.new($stdout)
+      @logger.level = Logger::WARN
     end
 
     # define a DSL for options
@@ -214,7 +218,7 @@ module Dreader
       if args.class == Hash
         hash = @options.merge(args)
       else
-        puts "dreader error at #{__callee__}: this function takes a Hash as input"
+        @logger.err "#{__callee__}: this function takes a Hash as input"
         exit
       end
 
@@ -231,29 +235,30 @@ module Dreader
         r = Hash.new
         @colspec.each_with_index do |colspec, index|
           cell = sheet.cell(row_number, colspec[:colref])
-          
           colname = colspec[:name]
 
           r[colname] = Hash.new
           r[colname][:row_number] = row_number
           r[colname][:col_number] = colspec[:colref]
 
+          coord = "row #{row_number} (col #{index + 1}, value: #{cell})"
+
           begin
             r[colname][:value] = value = colspec[:process] ? colspec[:process].call(cell) : cell
           rescue => e
-            puts "dreader error at #{__callee__}: 'process' specification for :#{colname} raised an exception at row #{row_number} (col #{index + 1}, value: #{cell})"
+            @logger.err "#{__callee__}: 'process' specification for :#{colname} raised an exception at #{coord}"
             raise e
           end
 
           begin
             if colspec[:check] && !colspec[:check].call(value)
               r[colname][:error] = true
-              @errors << "dreader error at #{__callee__}: value \"#{cell}\" for #{colname} at row #{row_number} (col #{index + 1}) does not pass the check function"
+              @errors << "#{__callee__}: value \"#{cell}\" for :#{colname} at #{coord} does not pass the check function"
             else
               r[colname][:error] = false
             end
           rescue => e
-            puts "dreader error at #{__callee__}: 'check' specification for :#{colname} raised an exception at row #{row_number} (col #{index + 1}, value: #{cell})"
+            @logger.err "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
             raise e
           end
         end
@@ -276,10 +281,10 @@ module Dreader
     # You need to invoke read first
     def get_row(row_number)
       if row_number > @table.size
-        puts "dreader error at #{__callee__}: 'row_number' is out of range (did you invoke read first?)"
+        @logger.err "#{__callee__}: 'row_number' is out of range (did you invoke read?)"
         exit
       elsif row_number <= 0
-        puts "dreader error at #{__callee__}: 'row_number' is zero or negative (first row is 1)."
+        @logger.err "#{__callee__}: 'row_number' is zero or negative (first row is 1)."
       else
         @table[row_number - 1]
       end
@@ -291,7 +296,7 @@ module Dreader
       if args.instance_of?(Hash)
         hash = @options.merge(args)
       else
-        puts "dreader error at #{__callee__}: this function takes a Hash as input"
+        @logger.err "#{__callee__}: this function takes a Hash as input"
         exit
       end
 
@@ -303,22 +308,22 @@ module Dreader
       spreadsheet = Dreader::Engine.open_spreadsheet(hash[:filename])
       sheet = spreadsheet.sheet(hash[:sheet] || 0)
 
-      puts "Current configuration:"
+      @logger.debug "Current configuration:"
       @options.each do |key, value|
-        puts "  #{key}: #{value}"
+        @logger.debug "  #{key}: #{value}"
       end
 
-      puts "Configuration used by debug:"
+      @logger.debug "Configuration used by debug:"
       hash.each do |key, value|
-        puts "  #{key}: #{value}"
+        @logger.debug "  #{key}: #{value}"
       end
      
       n = hash[:n]
       first_row = hash[:first_row] || 1
       last_row = first_row + n - 1
 
-      puts "  Last row (according to roo): #{sheet.last_row}"
-      puts "  Number of rows I will read in this session: #{n} (from #{first_row} to #{last_row})"
+      @logger.info "  Last row (according to roo): #{sheet.last_row}"
+      @logger.info "  Number of rows I will read in this session: #{n} (from #{first_row} to #{last_row})"
       
       (first_row..last_row).each do |row_number|
         puts "Row #{row_number} is:"
@@ -330,12 +335,14 @@ module Dreader
           processed_str = ""
           checked_str = ""
           
+          coord = "row #{row_number} (col #{index + 1}, value: #{cell})"
+
           if hash[:process]
             begin
               processed = colspec[:process] ? colspec[:process].call(cell) : cell
               processed_str = "processed: '#{processed}' (#{processed.class})"
             rescue => e
-              puts "dreader error at #{__callee__}: 'check' specification for :#{colname} raised an exception at row #{row_number} (col #{index + 1}, value: #{cell})"
+              @logger.err "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
               raise e
             end
           end
@@ -345,12 +352,12 @@ module Dreader
               check = colspec[:check] ? colspec[:check].call(processed) : "no check specified"
               checked_str = "checked: '#{check}'"
             rescue => e
-              puts "dreader error at #{__callee__}: 'check' specification for #{colname} at row #{row_number} raised an exception (col #{index + 1}, value: #{cell})"
+              @logger.err "#{__callee__}: 'check' specification for #{colname} raised an exception at #{coord}"
               raise e
             end
           end
 
-          puts "  #{colname} => orig: '#{cell}' (#{cell.class}) #{processed_str} #{checked_str} (column: '#{colspec[:colref]}')"
+          @logger.info "  #{colname} => orig: '#{cell}' (#{cell.class}) #{processed_str} #{checked_str} (column: '#{colspec[:colref]}')"
         end
       end
     end
@@ -370,7 +377,8 @@ module Dreader
               virtual: true
             }
           rescue => e
-            puts "dreader error at #{__callee__}: 'process' specification for :#{virtualcol[:name]} raised an exception at row #{row[row.keys.first][:row_number]}"
+            coord = "row #{row[row.keys.first][:row_number]}"
+            @logger.err "#{__callee__}: 'process' specification for :#{virtualcol[:name]} raised an exception at #{coord}"
             raise e
           end
         end
