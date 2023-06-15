@@ -364,7 +364,7 @@ module Dreader
       worksheet = workbook.add_worksheet("Template")
 
       # first_row is indexed from 1 by roo and from 0 by FastExcel
-      first_row = [@options[:first_row] - 2, 0].max
+      first_row = [(options[:first_row] || 0) - 2, 0].max
       bold = workbook.bold_format
 
       #
