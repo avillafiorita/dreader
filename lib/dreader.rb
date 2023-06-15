@@ -287,14 +287,22 @@ module Dreader
           begin
             r[colname][:value] = value = colspec[:process] ? colspec[:process].call(cell) : cell
           rescue => e
-            @logger.error "#{__callee__}: 'process' specification for :#{colname} raised an exception at #{coord}"
+            @logger.error "#{__callee__}: 'process' for :#{colname} raised an exception at #{coord}"
             raise e
           end
 
+          # check data after process
           begin
             if colspec[:check] && !colspec[:check].call(value)
               r[colname][:error] = true
-              @errors << "#{__callee__}: value \"#{cell}\" for :#{colname} at #{coord} does not pass the check function"
+              @errors << {
+                callee: __callee__,
+                cell_value: cell,
+                colname: colname,
+                row: row_number
+                col: colspec[:colref]
+                message: :check_failed
+              }
             else
               r[colname][:error] = false
             end
