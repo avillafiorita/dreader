@@ -1,0 +1,547 @@
+#+TITLE: Dreader 
+#+AUTHOR: Adolfo Villafiorita
+#+STARTUP: showall
+
+Dreader is a simple DSL built on top of [[https://github.com/roo-rb/roo][Roo]] to read and process
+tabular data (CSV, LibreOffice, Excel) in a simple and structured way.
+
+Main advantages:
+
+1. All code to parse input data has the same structure, simplifying
+   code management and understanding (convention over configuration).
+2. It favors a declarative approach, clearly identifying from which
+   data has to be read and in which way.
+3. Has facilities to run simulations, to debug and check code and
+   data.
+
+We use Dreader for importing fairly big files (in the order of
+10K-100K records) in MIP, an ERP to manage distribution of bins to the
+population.  The main issues we had before using Dreader were errors
+and exceptional cases in the input data.  We also had to manage
+several small variations in the input files (coming from different
+ERPs) and Dreader helped us standardizing the input code.
+
+The gem depends on =roo=, from which it leverages all data
+reading/parsing facilities keeping its size in about 250 lines of
+code.
+
+It should be relatively easy to use, despite its name: /dread/ stands
+for /d/ata /r/eader.
+
+* Installation
+
+Add this line to your application's Gemfile:
+
+#+BEGIN_SRC ruby
+  gem 'dreader'
+#+END_SRC
+
+And then execute:
+
+#+BEGIN_EXAMPLE
+  $ bundle
+#+END_EXAMPLE
+
+Or install it yourself as:
+
+#+BEGIN_EXAMPLE
+  $ gem install dreader
+#+END_EXAMPLE
+
+* Usage
+
+** Quick start
+
+Print name and age of people from the following data:
+
+| Name             | Date of birth   |
+|------------------+-----------------|
+| Forest Whitaker  | July 15, 1961   |
+| Daniel Day-Lewis | April 29, 1957  |
+| Sean Penn        | August 17, 1960 |
+
+#+BEGIN_SRC ruby
+  require 'dreader'
+
+  i = Dreader::Engine.new
+  i.options do
+    # we start reading from row 2
+    first_row 2
+  end
+  # column A contains :name, a string
+  i.column :name do
+    colref 'A'
+  end
+  # column B contains :birthdate, a date
+  i.column :birthdate do
+    colref 'B'
+    process do |c|
+      Date.parse(c)
+    end
+  end
+  # for each line, :age is computed from :birthdate
+  i.virtual_column :age do
+    process do |row|
+      birthdate = row[:birthdate][:value]
+      birthday = Date.new(Date.today.year, birthdate.month, birthdate.day)
+      today = Date.today
+      [0, today.year - birthdate.year - (birthday < today ? 1 : 0)].max
+    end
+  end
+  # this is how we process each line of the input file
+  i.mapping do |row|
+    r = Dreader::Util.simplify(row)
+    puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
+  end
+
+  # read the file
+  i.read filename: "Birthdays.ods"
+  # compute the virtual columns
+  i.virtual_columns
+  # run the mapping declaration
+  i.process
+#+END_SRC
+
+** Gentler Introduction
+
+To write an import function with Dreader:
+
+- Declare which is the input file and where we can find data (Sheet
+  and first row)
+- Declare the content of columns and how to parse them
+- Add virtual columns, that is columns computed from other values
+  in the row
+- Specify how to process data each line (if you can process by line)
+- Do the processing
+
+Each step is described in more details in the following sections.
+
+*** Declare which is the input file and where we can find data
+
+Require =dreader= and declare an instance of the =Dreader::Engine=
+class:
+
+#+BEGIN_SRC ruby
+  require 'dreader'
+
+  i = Dreader::Engine.new
+#+END_SRC
+
+Specify parsing option, using the following syntax:
+
+#+BEGIN_SRC ruby
+  i.options do
+    filename 'example.ods'
+    
+    sheet 'Sheet 1'
+
+    first_row 1
+    last_row 20
+  end
+#+END_SRC
+
+where:
+
+- (optional) =filename= is the file to read. If not specified, you will
+  have to supply a filename when loading the file (see =read=, below).
+  The extension determines the file type. *Use =.tsv= for tab-separated
+  files.*
+- (optional) =first_row= is the first line to read (use =2= if your file
+  has a header)
+- (optional) =last_row= is the last line to read. If not specified, we
+  will rely on =roo= to determine the last row.  This is useful for
+  those files in which you only want to process some of the content or
+  contain "garbage" after the records.
+- (optional) =sheet= is the sheet name or number to read from. If not
+  specified, the first (default) sheet is used
+
+*** Declare the content of columns and how to parse them
+
+Declare the columns you want to read by assigning them a name and a
+column reference:
+
+#+BEGIN_SRC ruby
+  # we will access column A of the input file in Ruby code using :name
+  i.column :name do
+    colref 'A'
+  end
+#+END_SRC
+
+You can also specify two ruby blocks, =process= and =check= to
+pre-process data and to check for errors.
+
+For instance, given the tabular data:
+
+| Name             | Date of birth   |
+|------------------+-----------------|
+| Forest Whitaker  | July 15, 1961   |
+| Daniel Day-Lewis | April 29, 1957  |
+| Sean Penn        | August 17, 1960 |
+
+we could use the following declaration to specify the data to read:
+
+#+BEGIN_SRC ruby
+  # we want to access column 1 using :name (1 and A are equivalent)
+  # :name should be non nil and of length greater than 0
+  i.column :name do
+    colref 1
+    check do |x|
+      x and x.length > 0
+    end
+  end
+
+  # we want to access column 2 (Date of birth) using :birthdate
+  i.column :birthdate do
+    colref 2
+    
+    # make sure the column is transformed into a Date
+    process do |x|
+      Date.parse(x)
+    end
+    
+    # check age is a date (check is invoked on the value returned
+    # by process)
+    check do |x|
+      x.class == Date
+    end
+  end 
+#+END_SRC
+
+#+BEGIN_NOTES
+1. The column name can be anything Ruby can use as a key for a Hash,
+   such as, for instance, symbols, strings, and even object instances.
+2. =colref= can be a string (e.g., ='A'=) or an integer, with 
+   1 and "A" being the first column.
+3. *You need to declare only the columns you want to import.* For
+   instance, we could skip the declaration for column 1, if 'Date of
+   Birth' is the only data we want to import
+4. If =process= and =check= are specified, then =check= will receive the
+   result of invoking =process= on the cell value. This makes sense if
+   process is used to make the cell value more accessible to ruby code
+   (e.g., transforming a string into an integer).
+#+END_NOTES
+
+If there are different columns that have to be read and processed in
+the same way, =bulk_declare= allows for a more compact representation:
+
+#+BEGIN_SRC ruby
+  i.bulk_declare { a: 'A', b: 'B' }
+#+END_SRC
+
+is equivalent to:
+
+#+BEGIN_SRC ruby
+  i.column :a do
+    colref 'A'
+  end
+
+  i.column :b do
+    colref 'B'
+  end
+#+END_SRC
+
+=bulk_declare= accepts a code block, which can be used to add
+=process= and =check= declarations:
+
+#+BEGIN_SRC ruby
+  i.bulk_declare( {a: 'A', b: 'B'} ) do
+    process do |cell|
+      ...
+    end
+  end
+#+END_SRC
+
+See [[file:examples/wikipedia_us_cities/us_cities_bulk_declare.rb][us_cities_bulk_declare.rb]] for an example of =bulk_declare=.
+
+#+BEGIN_NOTES
+  If you use code blocks, don't forget to put in parentheses the
+  column mapping, or the Ruby parser won't be able to distinguish the
+  hash from the code block.
+#+END_NOTES
+
+*** Add virtual columns
+
+Sometimes it is convenient to aggregate or otherwise manipulate the data
+read from each row, before doing the actual processing.
+
+For instance, we might have a table with dates of birth, while we are
+really interested in the age of people.
+
+In such cases, we can use virtual column. A *virtual column* allows
+one to add a column to the data read, computed using the values of
+other cells in the same row.
+
+The following declaration adds an =age= column to each row of the data
+read from the previous example:
+
+#+BEGIN_SRC ruby
+  i.virtual_column :age do
+    process do |row|
+      # the function `compute_birthday` has to be defined
+      compute_birthday(row[:birthdate])
+    end
+  end
+#+END_SRC
+
+Virtual columns are, of course, available to the =mapping= directive
+(see below).
+
+*** Specify how to process each line
+
+Finally the =mapping= directive specifies what to do with each line
+read.  The =mapping= declaration takes an arbitrary piece of ruby
+code, which can reference the fields using the column names we
+declared.
+
+For instance the following code gets the value of column =:name=, the
+value of column =:age= and prints them to standard output
+
+#+BEGIN_SRC ruby
+  i.mapping do |row|
+    puts "#{row[:name][:value]} is #{row[:age][:value]} years old"
+  end
+#+END_SRC
+
+The data read from each row of our input data is stored in a
+hash. The hash uses column names as the primary key and stores the
+values in the =:value= key.
+
+*** Do the processing
+
+We are now all set and we can start working with the data.
+
+First use =read= or =load= (synonyms), to read all data.
+
+#+BEGIN_SRC ruby
+  i.read
+#+END_SRC
+
+After reading the data, we can use =errors= to see whether any of the
+=check= functions failed:
+
+#+BEGIN_SRC ruby
+  array_of_strings = i.errors
+  array_of_strings.each do |error_line|
+    puts error_line
+  end
+#+END_SRC
+
+We can then use =virtual_columns= to process data and generate the
+virtual columns:
+
+#+BEGIN_SRC ruby
+  i.virtual_columns
+#+END_SRC
+
+Finally we can use the =process= function to execute the =mapping=
+directive on each line read from the file.
+
+#+BEGIN_SRC ruby
+  i.process
+#+END_SRC
+
+Look in the examples directory for further details and a couple of
+working examples.
+
+#+BEGIN_NOTES
+You can override some of the defaults by passing a hash as
+argument to read. For instance:
+
+#+BEGIN_SRC ruby
+  i.read filename: another_filepath
+#+END_SRC
+
+will read data from =another_filepath=, rather than from the filename
+specified in the options. This might be useful, for instance, if the
+same specification has to be used for different files.
+#+END_NOTES
+
+** Digging deeper
+
+If you need to perform elaborations which cannot be performed row by
+row you can access all data, with the =table= method:
+
+#+BEGIN_SRC ruby
+  i.read
+  i.table
+#+END_SRC
+
+The function =i.table= returns an array of Hashes.  Each element of
+the array is a row of the input file.  Each element/row has the
+following structure:
+
+#+BEGIN_EXAMPLE
+  { 
+    col_name1: { <info about col_name_1 in row_j },
+    ..
+    col_nameN: { <info about col_name_N in row_j },
+  }
+#+END_EXAMPLE
+
+where =col_name1=, ..., =col_nameN= are the names you have assigned to
+the columns and the information stored for each cell is the
+following:
+
+#+BEGIN_SRC ruby
+  { 
+    value: ...,     # the result of calling process on the cell
+    row_number: ... # the row number
+    col_number: ... # the column number
+    error: ...      # the result of calling check on the cell processed value
+  }
+#+END_SRC
+
+(Note that virtual columns only store =value= and a Boolean =virtual=,
+which is always =true=.)
+
+Thus, for instance, given the example above returns:
+
+#+BEGIN_SRC ruby
+  i.table
+  [
+    {
+      name: { value: "John", row_number: 1, col_number: 1, errors: nil },
+      age:  { value: 30, row_number: 1, col_number: 2, errors: nil } 
+    },
+    {
+      name: { value: "Jane", row_number: 2, col_number: 1, errors: nil },
+      age:  { value: 31, row_number: 2, col_number: 2, errors: nil } 
+    }
+  ]
+#+END_SRC
+
+* Simplifying the hash with the data read
+
+The =Dreader::Util= class provides some functions to simplify the
+hashes built by =dreader=.  This is useful to simplify the code you
+write and to genereate hashes you can pass, for instance, to
+ActiveRecord creators.
+
+** Simplify removes everything but the values
+
+=Dreader::Util.simplify hash= removes all information but the value
+and making the value accessible directly from the name of the column.
+
+#+BEGIN_SRC ruby
+  i.table[0]
+  { name: { value: "John", row_number: 1, col_number: 1, errors: nil },
+    age:  { value: 30, row_number: 1, col_number: 2, errors: nil } }
+
+  Dreader::Util.simplify i.table[0]
+  { name: "John", age: 30 }
+#+END_SRC
+
+** Slice and Clean select columns
+
+=Dreader::Util.slice hash, keys= and =Dreader::Util.clean hash, keys=,
+where =keys= is an arrays of keys, are respectively used to select or
+remove some keys from the hash returned by Dreader.  (Notice that the
+Ruby Hash class already provides similar methods.)
+
+#+BEGIN_SRC ruby
+  i.table[0]
+  { name: { value: "John", row_number: 1, col_number: 1, errors: nil },
+    age:  { value: 30, row_number: 1, col_number: 2, errors: nil }}
+
+  Dreader::Util.slice i.table[0], :name
+  {name: { value: "John", row_number: 1, col_number: 1, errors: nil}
+
+  Dreader::Util.clean i.table[0], :name
+  {age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
+#+END_SRC
+
+The methods =slice= and =clean= are more useful when used in
+conjuction with =simplify=:
+
+#+BEGIN_SRC ruby
+  hash = Dreader::Util.simplify i.table[0]
+  { name: "John", age: 30 }
+
+  Dreader::Util.slice hash, [:age]
+  { age: 30 }
+    
+  Dreader::Util.clean hash, [:age]
+  { name: "John" }
+#+END_SRC
+
+Notice that the output produced by =slice= and =simplify= is a hash which
+can be used to create an =ActiveRecord= object.
+
+** Better Integration with ActiveRecord
+
+Finally, the =Dreader::Util.restructure= method helps building hashes
+to create [[http://api.rubyonrails.org/classes/ActiveModel/Model.html][ActiveModel]] objects with nested attributes:
+
+#+BEGIN_SRC ruby
+  hash = {name: "John", surname: "Doe", address: "Unknown", city: "NY" }
+     
+  Dreader::Util.restructure hash, [:name, :surname], :address_attributes, [:address, :city]
+  {name: "John", surname: "Doe", address_attributes: {address: "Unknonw", city: "NY"}}
+#+END_SRC
+
+* Debugging your specification
+
+The =debug= function prints the current configuration, reads some
+records from the input file(s), and shows the records read:
+
+#+BEGIN_SRC ruby
+  i.debug
+  i.debug n: 40 # read 40 lines (from first_row)
+  i.debug n: 40, filename: filepath # like above, but read from filepath
+#+END_SRC
+
+By default =debug= invokes the =process= and =check= directives. Pass
+the following options, if you want to disable this behavior; this
+might be useful, for instance, if you intend to check only what data
+is read:
+
+#+BEGIN_SRC ruby
+  i.debug process: false, debug: false
+#+END_SRC
+
+Notice that =check= implies =process=, since =check= is invoked on the
+output of the =process= directive.`
+
+* Changelog
+
+See [[[#changelog][Changelog]]].
+
+* Known Limitations
+
+At the moment:
+
+- it is not possible to specify column references using header names
+  (like Roo does).
+- it is not possible to pass options to the file readers. As a
+  consequence tab-separated files must have the =.tsv= extension or
+  they will not be parsed correctly
+- some more testing wouldn't hurt.
+
+* Known Bugs
+
+No known bugs and an unknown number of unknown bugs.
+
+(See the open issues for the known bugs.)
+
+* Development
+
+After checking out the repo, run =bin/setup= to install dependencies.
+You can also run =bin/console= for an interactive prompt that will
+allow you to experiment.
+
+To install this gem onto your local machine, run =bundle exec rake
+install=. To release a new version, update the version number in
+=version.rb=, and then run =bundle exec rake release=, which will
+create a git tag for the version, push git commits and tags, and push
+the =.gem= file to [[https://rubygems.org][rubygems.org]].
+
+* Contributing
+
+Bug reports and pull requests are welcome.  
+
+You need to get in touch with me by email, till I figure how to enable
+it in Gitea.
+
+* License
+
+[[https://opensource.org/licenses/MIT][MIT License]].
