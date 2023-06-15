@@ -25,16 +25,15 @@ The gem depends on =roo=, from which it leverages all data
 reading/parsing facilities keeping its size in about 250 lines of
 code.
 
-It should be relatively easy to use, despite its name: /dread/ stands
-for /d/ata /r/eader.
+It should be relatively easy to use; /dreader/ stands for /d/ata /r/eader.
 
 * Installation
 
 Add this line to your application's Gemfile:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   gem 'dreader'
-#+END_SRC
+#+END_EXAMPLE
 
 And then execute:
 
@@ -60,7 +59,7 @@ Print name and age of people from the following data:
 | Daniel Day-Lewis | April 29, 1957  |
 | Sean Penn        | August 17, 1960 |
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   require 'dreader'
 
   i = Dreader::Engine.new
@@ -68,10 +67,12 @@ Print name and age of people from the following data:
     # we start reading from row 2
     first_row 2
   end
-  # column A contains :name, a string
+
   i.column :name do
+    doc "column A contains :name, a string; doc is optional"
     colref 'A'
   end
+
   # column B contains :birthdate, a date
   i.column :birthdate do
     colref 'B'
@@ -100,7 +101,7 @@ Print name and age of people from the following data:
   i.virtual_columns
   # run the mapping declaration
   i.process
-#+END_SRC
+#+END_EXAMPLE
 
 ** Gentler Introduction
 
@@ -121,24 +122,29 @@ Each step is described in more details in the following sections.
 Require =dreader= and declare an instance of the =Dreader::Engine=
 class:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   require 'dreader'
 
   i = Dreader::Engine.new
-#+END_SRC
+#+END_EXAMPLE
 
 Specify parsing option, using the following syntax:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.options do
     filename 'example.ods'
-    
+
     sheet 'Sheet 1'
 
     first_row 1
     last_row 20
+
+    # optional (this allows to integrate with other applications already
+    # using a logger)
+    logger Logger.new
+    logger_level Logger::INFO
   end
-#+END_SRC
+#+END_EXAMPLE
 
 where:
 
@@ -160,12 +166,12 @@ where:
 Declare the columns you want to read by assigning them a name and a
 column reference:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   # we will access column A of the input file in Ruby code using :name
   i.column :name do
     colref 'A'
   end
-#+END_SRC
+#+END_EXAMPLE
 
 You can also specify two ruby blocks, =process= and =check= to
 pre-process data and to check for errors.
@@ -180,7 +186,7 @@ For instance, given the tabular data:
 
 we could use the following declaration to specify the data to read:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   # we want to access column 1 using :name (1 and A are equivalent)
   # :name should be non nil and of length greater than 0
   i.column :name do
@@ -205,7 +211,7 @@ we could use the following declaration to specify the data to read:
       x.class == Date
     end
   end 
-#+END_SRC
+#+END_EXAMPLE
 
 #+BEGIN_NOTES
 1. The column name can be anything Ruby can use as a key for a Hash,
@@ -224,13 +230,13 @@ we could use the following declaration to specify the data to read:
 If there are different columns that have to be read and processed in
 the same way, =bulk_declare= allows for a more compact representation:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.bulk_declare { a: 'A', b: 'B' }
-#+END_SRC
+#+END_EXAMPLE
 
 is equivalent to:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.column :a do
     colref 'A'
   end
@@ -238,18 +244,18 @@ is equivalent to:
   i.column :b do
     colref 'B'
   end
-#+END_SRC
+#+END_EXAMPLE
 
 =bulk_declare= accepts a code block, which can be used to add
 =process= and =check= declarations:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.bulk_declare( {a: 'A', b: 'B'} ) do
     process do |cell|
       ...
     end
   end
-#+END_SRC
+#+END_EXAMPLE
 
 See [[file:examples/wikipedia_us_cities/us_cities_bulk_declare.rb][us_cities_bulk_declare.rb]] for an example of =bulk_declare=.
 
@@ -274,14 +280,14 @@ other cells in the same row.
 The following declaration adds an =age= column to each row of the data
 read from the previous example:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.virtual_column :age do
     process do |row|
       # the function `compute_birthday` has to be defined
       compute_birthday(row[:birthdate])
     end
   end
-#+END_SRC
+#+END_EXAMPLE
 
 Virtual columns are, of course, available to the =mapping= directive
 (see below).
@@ -296,11 +302,11 @@ declared.
 For instance the following code gets the value of column =:name=, the
 value of column =:age= and prints them to standard output
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.mapping do |row|
     puts "#{row[:name][:value]} is #{row[:age][:value]} years old"
   end
-#+END_SRC
+#+END_EXAMPLE
 
 The data read from each row of our input data is stored in a
 hash. The hash uses column names as the primary key and stores the
@@ -312,33 +318,33 @@ We are now all set and we can start working with the data.
 
 First use =read= or =load= (synonyms), to read all data.
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.read
-#+END_SRC
+#+END_EXAMPLE
 
 After reading the data, we can use =errors= to see whether any of the
 =check= functions failed:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   array_of_strings = i.errors
   array_of_strings.each do |error_line|
     puts error_line
   end
-#+END_SRC
+#+END_EXAMPLE
 
 We can then use =virtual_columns= to process data and generate the
 virtual columns:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.virtual_columns
-#+END_SRC
+#+END_EXAMPLE
 
 Finally we can use the =process= function to execute the =mapping=
 directive on each line read from the file.
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.process
-#+END_SRC
+#+END_EXAMPLE
 
 Look in the examples directory for further details and a couple of
 working examples.
@@ -347,9 +353,9 @@ working examples.
 You can override some of the defaults by passing a hash as
 argument to read. For instance:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.read filename: another_filepath
-#+END_SRC
+#+END_EXAMPLE
 
 will read data from =another_filepath=, rather than from the filename
 specified in the options. This might be useful, for instance, if the
@@ -361,20 +367,20 @@ same specification has to be used for different files.
 If you need to perform elaborations which cannot be performed row by
 row you can access all data, with the =table= method:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.read
   i.table
-#+END_SRC
+#+END_EXAMPLE
 
 The function =i.table= returns an array of Hashes.  Each element of
 the array is a row of the input file.  Each element/row has the
 following structure:
 
-#+BEGIN_EXAMPLE
+#+BEGIN_EXAMPLE ruby
   { 
-    col_name1: { <info about col_name_1 in row_j },
-    ..
-    col_nameN: { <info about col_name_N in row_j },
+    col_name1: { <info about col_name_1 in row_j> },
+    [...]
+    col_nameN: { <info about col_name_N in row_j> },
   }
 #+END_EXAMPLE
 
@@ -382,21 +388,21 @@ where =col_name1=, ..., =col_nameN= are the names you have assigned to
 the columns and the information stored for each cell is the
 following:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   { 
-    value: ...,     # the result of calling process on the cell
-    row_number: ... # the row number
-    col_number: ... # the column number
-    error: ...      # the result of calling check on the cell processed value
+    value: ...,      # the result of calling process on the cell
+    row_number: ..., # the row number
+    col_number: ..., # the column number
+    error: ...       # the result of calling check on the cell processed value
   }
-#+END_SRC
+#+END_EXAMPLE
 
 (Note that virtual columns only store =value= and a Boolean =virtual=,
 which is always =true=.)
 
 Thus, for instance, given the example above returns:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.table
   [
     {
@@ -408,7 +414,7 @@ Thus, for instance, given the example above returns:
       age:  { value: 31, row_number: 2, col_number: 2, errors: nil } 
     }
   ]
-#+END_SRC
+#+END_EXAMPLE
 
 * Simplifying the hash with the data read
 
@@ -422,14 +428,14 @@ ActiveRecord creators.
 =Dreader::Util.simplify hash= removes all information but the value
 and making the value accessible directly from the name of the column.
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.table[0]
   { name: { value: "John", row_number: 1, col_number: 1, errors: nil },
     age:  { value: 30, row_number: 1, col_number: 2, errors: nil } }
 
   Dreader::Util.simplify i.table[0]
   { name: "John", age: 30 }
-#+END_SRC
+#+END_EXAMPLE
 
 ** Slice and Clean select columns
 
@@ -438,7 +444,7 @@ where =keys= is an arrays of keys, are respectively used to select or
 remove some keys from the hash returned by Dreader.  (Notice that the
 Ruby Hash class already provides similar methods.)
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.table[0]
   { name: { value: "John", row_number: 1, col_number: 1, errors: nil },
     age:  { value: 30, row_number: 1, col_number: 2, errors: nil }}
@@ -448,12 +454,12 @@ Ruby Hash class already provides similar methods.)
 
   Dreader::Util.clean i.table[0], :name
   {age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
-#+END_SRC
+#+END_EXAMPLE
 
 The methods =slice= and =clean= are more useful when used in
 conjuction with =simplify=:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   hash = Dreader::Util.simplify i.table[0]
   { name: "John", age: 30 }
 
@@ -462,7 +468,7 @@ conjuction with =simplify=:
     
   Dreader::Util.clean hash, [:age]
   { name: "John" }
-#+END_SRC
+#+END_EXAMPLE
 
 Notice that the output produced by =slice= and =simplify= is a hash which
 can be used to create an =ActiveRecord= object.
@@ -472,32 +478,32 @@ can be used to create an =ActiveRecord= object.
 Finally, the =Dreader::Util.restructure= method helps building hashes
 to create [[http://api.rubyonrails.org/classes/ActiveModel/Model.html][ActiveModel]] objects with nested attributes:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   hash = {name: "John", surname: "Doe", address: "Unknown", city: "NY" }
      
   Dreader::Util.restructure hash, [:name, :surname], :address_attributes, [:address, :city]
   {name: "John", surname: "Doe", address_attributes: {address: "Unknonw", city: "NY"}}
-#+END_SRC
+#+END_EXAMPLE
 
 * Debugging your specification
 
 The =debug= function prints the current configuration, reads some
 records from the input file(s), and shows the records read:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.debug
   i.debug n: 40 # read 40 lines (from first_row)
   i.debug n: 40, filename: filepath # like above, but read from filepath
-#+END_SRC
+#+END_EXAMPLE
 
 By default =debug= invokes the =process= and =check= directives. Pass
 the following options, if you want to disable this behavior; this
 might be useful, for instance, if you intend to check only what data
 is read:
 
-#+BEGIN_SRC ruby
+#+BEGIN_EXAMPLE ruby
   i.debug process: false, debug: false
-#+END_SRC
+#+END_EXAMPLE
 
 Notice that =check= implies =process=, since =check= is invoked on the
 output of the =process= directive.`
@@ -519,7 +525,7 @@ At the moment:
 
 * Known Bugs
 
-No known bugs and an unknown number of unknown bugs.
+Some known bugs and an unknown number of unknown bugs.
 
 (See the open issues for the known bugs.)
 
