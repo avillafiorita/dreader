@@ -1,6 +1,7 @@
 require "dreader/version"
 require "roo"
 require "logger"
+require "fast_excel"
 
 module Dreader
   # service class to implement the column DSL language
@@ -215,7 +216,6 @@ module Dreader
     # @return the data read from filename, in the form of an array of
     #         hashes
     def read(args = {})
-      
       if args.class == Hash
         hash = @options.merge(args)
       else
@@ -274,6 +274,21 @@ module Dreader
     end
 
     alias load read
+
+    # generate a template from the column specification
+    # first row is a header, determined by colspec
+    # second row includes the documentation string, to document values in
+    # the columns
+    def template(filename)
+      workbook = FastExcel.open(filename, constant_memory: true)
+      worksheet = workbook.add_worksheet("Template")
+
+      @colspec.each do |colspec|
+        human_readable = colspec[:name].to_s.split("_").map(&:capitalize).join(" ")
+        worksheet.write_string(1, colspec[:colref], human_readable)
+        worksheet.write_string(2, colspec[:colref], colspec[:doc])
+      end
+    end
 
     # get (processed) row number
     #
