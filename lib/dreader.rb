@@ -1,23 +1,23 @@
-require 'dreader/version'
-require 'roo'
+require "dreader/version"
+require "roo"
 
 module Dreader
   # service class to implement the column DSL language
   class Column
-    def colref colref
+    def colref(colref)
       @colref = colref
     end
 
-    def process &block
+    def process(&block)
       @process = block
     end
 
-    def check &block
+    def check(&block)
       @check = block
     end
 
     def to_hash
-      {process: @process, check: @check, colref: @colref }
+      { process: @process, check: @check, colref: @colref }
     end
   end
 
@@ -47,37 +47,37 @@ module Dreader
     # hash = {name: {value: "A", ...}, surname: {value: "B", ...}}
     # simplify hash
     # {name: "A", surname: "B"}
-    def self.simplify hash
+    def self.simplify(hash)
       new_hash = {}
-      hash.keys.map { |k| new_hash[k] = hash[k][:value] }
+      hash.keys.map { |key| new_hash[key] = hash[key][:value] }
       new_hash
     end
-    
+
     # given a hash returned by Engine, keep the "kept" keys in the top
     # of the hierarchy and move the "moved_key" below the
     # "subordinate_key"
     #
     # Example
     #
-    # hash = {name: "A", surname: "B", address: "via XX Settembre", city: "Genoa"}
+    # hash = { name: "A", surname: "B", address: "via XX Settembre", city: "Genoa" }
     # restructure hash, [:name, :surname], :address_attributes, [:address, :city]
     # {name: "A", surname: "B", address_attributes: {address: "via XX Settembre", city: "Genoa"}}
     #
-    def self.restructure hash, kept, subordinate_key, moved_keys
+    def self.restructure(hash, kept, subordinate_key, moved_keys)
       head = hash.slice kept
-      subordinate = self.prepend subordinate_key, hash.slice(moved_keys)
+      subordinate = prepend subordinate_key, hash.slice(moved_keys)
       head.merge subordinate
     end
 
     # an alias for Hash.slice
     # keys is an array of keys
-    def self.slice hash, keys 
-      hash.slice *keys
+    def self.slice(hash, keys)
+      hash.slice(*keys)
     end
 
     # remove all `keys` from `hash`
-    def self.clean hash, keys
-      hash.reject { |k, v| keys.include?(k) }
+    def self.clean(hash, keys)
+      hash.reject { |key, _| keys.include?(key) }
     end
 
     # given a hash, return a new hash with key and whose value is
@@ -89,17 +89,17 @@ module Dreader
     #    prepend hash, :product_attributes
     #    {product_attributes: {name: "A", size: 10}}
     #
-    def self.prepend hash, key
-      {key => hash}
+    def self.prepend(hash, key)
+      { key => hash }
     end
   end
 
   #
   # This is where the real stuff begins
   #
-  class Engine    
+  class Engine
     # readable for debugging purposes
-    # the options we passed 
+    # the options we passed
     attr_reader :options
     # the specification of the columns to process
     attr_reader :colspec
@@ -107,7 +107,7 @@ module Dreader
     attr_reader :virtualcols
     # the data we read
     attr_reader :table
-    
+
     def initialize
       @options = {}
       @colspec = []
@@ -117,11 +117,11 @@ module Dreader
     # define a DSL for options
     # any string is processed as an option and it ends up in the
     # @options hash
-    def options &block
+    def options(&block)
       options = Options.new
       options.instance_eval(&block)
 
-      @options = options.to_hash
+      @options = options.to_h
     end
 
     # define a DSL for column specification
@@ -129,27 +129,27 @@ module Dreader
     # - `block` contains two declarations, `process` and `check`, which are
     #   used, respectively, to make a cell into the desired data and to check
     #   whether the desired data is ok
-    def column name, &block
+    def column(name, &block)
       column = Column.new
       column.instance_eval(&block)
 
-      @colspec << column.to_hash.merge({name: name})
+      @colspec << column.to_hash.merge({ name: name })
     end
 
     # bulk declare columns we intend to read
     #
     # - hash is a hash in the form { symbolic_name: colref }
     #
-    # i.bulk_declare {name: 'B', age: 'C'} is equivalent to:
+    # i.bulk_declare {name: "B", age: "C"} is equivalent to:
     # 
     # i.column :name do
-    #   colref 'B'
+    #   colref "B"
     # end
     # i.column :age do
-    #   colref 'C'
+    #   colref "C"
     # end
     #
-    # i.bulk_declare {name: 'B', age: 'C'} do
+    # i.bulk_declare {name: "B", age: "C"} do
     #   process do |cell|
     #     cell.strip
     #   end
@@ -158,28 +158,26 @@ module Dreader
     # is equivalent to:
     #
     # i.column :name do
-    #   colref 'B'
+    #   colref "B"
     #   process do |cell|
     #     cell.strip
     #   end
     # end
     # i.column :age do
-    #   colref 'C'
+    #   colref "C"
     #   process do |cell|
     #     cell.strip
     #   end
     # end
-    def bulk_declare hash, &block 
-      hash.keys.each do |key|
+    def bulk_declare(hash, &block)
+      hash.each_key do |key|
         column = Column.new
         column.colref hash[key]
-        if block
-          column.instance_eval(&block)
-        end
-        @colspec << column.to_hash.merge({name: key})
+        column.instance_eval(&block) if block
+
+        @colspec << column.to_hash.merge({ name: key })
       end
     end
-
 
     # virtual columns define derived attributes
     # the code specified in the virtual column is executed after reading
@@ -187,11 +185,11 @@ module Dreader
     #
     # virtual colum declarations are executed in the order in which
     # they are defined
-    def virtual_column name, &block
+    def virtual_column(name, &block)
       column = Column.new
       column.instance_eval &block
 
-      @virtualcols << column.to_hash.merge({name: name})
+      @virtualcols << column.to_hash.merge({ name: name })
     end
 
     # define what we do with each line we read
@@ -199,7 +197,7 @@ module Dreader
     #   `row` is a hash in which each spreadsheet cell is accessible under
     #   the column names. Each cell has the following values:
     #   :value, :error, :row_number, :col_number
-    def mapping &block
+    def mapping(&block)
       @mapping = block
     end
 
@@ -212,7 +210,7 @@ module Dreader
     #
     # @return the data read from filename, in the form of an array of
     #         hashes
-    def read args = {}
+    def read(args = {})
       if args.class == Hash
         hash = @options.merge(args)
       else
@@ -223,8 +221,8 @@ module Dreader
       spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename])
       sheet = spreadsheet.sheet(hash[:sheet] || 0)
 
-      @table = Array.new
-      @errors = Array.new
+      @table = []
+      @errors = []
 
       first_row = hash[:first_row] || 1
       last_row = hash[:last_row] || sheet.last_row
@@ -248,7 +246,7 @@ module Dreader
           end
 
           begin
-            if colspec[:check] and not colspec[:check].call(value) then
+            if colspec[:check] && !colspec[:check].call(value)
               r[colname][:error] = true
               @errors << "dreader error at #{__callee__}: value \"#{cell}\" for #{colname} at row #{row_number} (col #{index + 1}) does not pass the check function"
             else
@@ -266,17 +264,17 @@ module Dreader
       @table
     end
 
-    alias_method :load, :read
+    alias load read
 
     # get (processed) row number
-    # 
+    #
     # - row_number is the row to get: index starts at 1.
     #
     # get_row(1) get the first line read, that is, the row specified
     # by `first_row` in `options` (or in read)
     #
     # You need to invoke read first
-    def get_row row_number
+    def get_row(row_number)
       if row_number > @table.size
         puts "dreader error at #{__callee__}: 'row_number' is out of range (did you invoke read first?)"
         exit
@@ -289,8 +287,8 @@ module Dreader
 
     # show to stdout the first `n` records we read from the file given the current
     # configuration
-    def debug args = {}
-      if args.class == Hash
+    def debug(args = {})
+      if args.instance_of?(Hash)
         hash = @options.merge(args)
       else
         puts "dreader error at #{__callee__}: this function takes a Hash as input"
@@ -298,21 +296,21 @@ module Dreader
       end
 
       # apply some defaults, if not defined in the options
-      hash[:process] = true if not hash.has_key? :process # shall we apply the process function?
-      hash[:check] = true if not hash.has_key? :check     # shall we check the data read?
-      hash[:n] = 10 if not hash[:n]
+      hash[:process] = true unless hash.key?(:process)
+      hash[:check] = true unless hash.key?(:check)
+      hash[:n] ||= 10 unless hash[:n]
 
-      spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename])
+      spreadsheet = Dreader::Engine.open_spreadsheet(hash[:filename])
       sheet = spreadsheet.sheet(hash[:sheet] || 0)
 
       puts "Current configuration:"
-      @options.each do |k, v|
-        puts "  #{k}: #{v}"
+      @options.each do |key, value|
+        puts "  #{key}: #{value}"
       end
 
       puts "Configuration used by debug:"
-      hash.each do |k, v|
-        puts "  #{k}: #{v}"
+      hash.each do |key, value|
+        puts "  #{key}: #{value}"
       end
      
       n = hash[:n]
@@ -359,22 +357,20 @@ module Dreader
 
     # return an array of strings with all the errors we have encounterd
     # an empty array is a good news
-    def errors
-      @errors
-    end
+    attr_reader :errors
 
     def virtual_columns
       # execute the virtual column specification
-      @table.each do |r|
+      @table.each do |row|
         @virtualcols.each do |virtualcol|
           begin
             # add the cell to the table
             r[virtualcol[:name]] = {
-              value: virtualcol[:process].call(r),
-              virtual: true,
+              value: virtualcol[:process].call(row),
+              virtual: true
             }
           rescue => e
-            puts "dreader error at #{__callee__}: 'process' specification for :#{virtualcol[:name]} raised an exception at row #{r[r.keys.first][:row_number]}"
+            puts "dreader error at #{__callee__}: 'process' specification for :#{virtualcol[:name]} raised an exception at row #{row[row.keys.first][:row_number]}"
             raise e
           end
         end
@@ -386,9 +382,7 @@ module Dreader
     #
     # the mapping is applied only if it defined
     def process
-      @table.each do |r|
-        @mapping.call(r) if @mapping
-      end
+      @table.each { |row| @mapping&.call(row) }
     end
 
     def to_s
@@ -398,15 +392,16 @@ module Dreader
     private
 
     def self.open_spreadsheet(filename)
-      case File.extname(filename)
+      ext = File.extname(filename)
+
+      case ext
       when ".csv" then Roo::CSV.new(filename)
-      when ".tsv" then Roo::CSV.new(filename, csv_options: {col_sep: "\t"})
+      when ".tsv" then Roo::CSV.new(filename, csv_options: { col_sep: "\t" })
       when ".ods" then Roo::OpenOffice.new(filename)
       when ".xls" then Roo::Excel.new(filename)
       when ".xlsx" then Roo::Excelx.new(filename)
-      else raise "Unknown extension: #{File.extname(filename)}"
+      else raise "Unknown extension: #{ext}"
       end
     end
   end
-
 end
