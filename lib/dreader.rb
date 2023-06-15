@@ -6,6 +6,10 @@ require "fast_excel"
 module Dreader
   # service class to implement the column DSL language
   class Column
+    def doc(doc)
+      @doc = doc
+    end
+
     def colref(colref)
       @colref = colref
     end
@@ -19,7 +23,7 @@ module Dreader
     end
 
     def to_hash
-      { process: @process, check: @check, colref: @colref }
+      { process: @process, check: @check, colref: @colref, doc: @doc }
     end
   end
 
@@ -126,7 +130,7 @@ module Dreader
       options = Options.new
       options.instance_eval(&block)
 
-      @options = options.to_h
+      @options = options.to_hash
     end
 
     # define a DSL for column specification
@@ -216,24 +220,24 @@ module Dreader
     # @return the data read from filename, in the form of an array of
     #         hashes
     def read(args = {})
-      if args.class == Hash
-        hash = @options.merge(args)
-      else
-        @logger.err "#{__callee__}: this function takes a Hash as input"
+      if !args.instance_of?(Hash)
+        @logger.error "#{__callee__}: this function takes a Hash as input"
         exit
       end
 
-      spreadsheet = Dreader::Engine.open_spreadsheet (hash[:filename])
-      sheet = spreadsheet.sheet(hash[:sheet] || 0)
+      full_options = (@options || {}).merge(args)
+
+      spreadsheet = Dreader::Engine.open_spreadsheet (full_options[:filename])
+      sheet = spreadsheet.sheet(full_options[:sheet] || 0)
 
       @table = []
       @errors = []
 
-      @logger = hash[:logger] if hash[:logger]
-      @logger.level = hash[:logger_level] if hash[:logger_level]
+      @logger = full_options[:logger] if full_options[:logger]
+      @logger.level = full_options[:logger_level] if full_options[:logger_level]
 
-      first_row = hash[:first_row] || 1
-      last_row = hash[:last_row] || sheet.last_row
+      first_row = full_options[:first_row] || 1
+      last_row = full_options[:last_row] || sheet.last_row
 
       (first_row..last_row).each do |row_number|
         r = Hash.new
@@ -250,7 +254,7 @@ module Dreader
           begin
             r[colname][:value] = value = colspec[:process] ? colspec[:process].call(cell) : cell
           rescue => e
-            @logger.err "#{__callee__}: 'process' specification for :#{colname} raised an exception at #{coord}"
+            @logger.error "#{__callee__}: 'process' specification for :#{colname} raised an exception at #{coord}"
             raise e
           end
 
@@ -262,7 +266,7 @@ module Dreader
               r[colname][:error] = false
             end
           rescue => e
-            @logger.err "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
+            @logger.error "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
             raise e
           end
         end
@@ -279,15 +283,35 @@ module Dreader
     # first row is a header, determined by colspec
     # second row includes the documentation string, to document values in
     # the columns
-    def template(filename)
+    def generate_template(hash = {})
+      @options = @options.merge(hash)
+      filename = hash[:template_filename]
+
       workbook = FastExcel.open(filename, constant_memory: true)
       worksheet = workbook.add_worksheet("Template")
 
+      # first_row is indexed from 1 by roo and from 0 by FastExcel
+      first_row = [@options[:first_row] - 2, 0].max
+      bold = workbook.bold_format
+
+      #
+      # somehow fast excel seems to allow to set cells row by row
+      #
+
+      # here we write the first row
       @colspec.each do |colspec|
         human_readable = colspec[:name].to_s.split("_").map(&:capitalize).join(" ")
-        worksheet.write_string(1, colspec[:colref], human_readable)
-        worksheet.write_string(2, colspec[:colref], colspec[:doc])
+        colref = colref_to_i(colspec[:colref])
+        worksheet.write_string(first_row, colref, human_readable, bold)
       end
+
+      # here we write the second row
+      @colspec.each do |colspec|
+        colref = colref_to_i(colspec[:colref])
+        worksheet.write_string(first_row + 1, colref, colspec[:doc], nil)
+      end
+
+      workbook.close
     end
 
     # get (processed) row number
@@ -300,10 +324,10 @@ module Dreader
     # You need to invoke read first
     def get_row(row_number)
       if row_number > @table.size
-        @logger.err "#{__callee__}: 'row_number' is out of range (did you invoke read?)"
+        @logger.error "#{__callee__}: 'row_number' is out of range (did you invoke read?)"
         exit
       elsif row_number <= 0
-        @logger.err "#{__callee__}: 'row_number' is zero or negative (first row is 1)."
+        @logger.error "#{__callee__}: 'row_number' is zero or negative (first row is 1)."
       else
         @table[row_number - 1]
       end
@@ -313,19 +337,19 @@ module Dreader
     # configuration
     def debug(args = {})
       if args.instance_of?(Hash)
-        hash = @options.merge(args)
+        full_options = @options.merge(args)
       else
-        @logger.err "#{__callee__}: this function takes a Hash as input"
+        @logger.error "#{__callee__}: this function takes a Hash as input"
         exit
       end
 
       # apply some defaults, if not defined in the options
-      hash[:process] = true unless hash.key?(:process)
-      hash[:check] = true unless hash.key?(:check)
-      hash[:n] ||= 10 unless hash[:n]
+      full_options[:process] = true unless full_options.key?(:process)
+      full_options[:check] = true unless full_options.key?(:check)
+      full_options[:n] ||= 10 unless full_options[:n]
 
-      spreadsheet = Dreader::Engine.open_spreadsheet(hash[:filename])
-      sheet = spreadsheet.sheet(hash[:sheet] || 0)
+      spreadsheet = Dreader::Engine.open_spreadsheet(full_options[:filename])
+      sheet = spreadsheet.sheet(full_options[:sheet] || 0)
 
       @logger.info "Current configuration:"
       @options.each do |key, value|
@@ -333,12 +357,12 @@ module Dreader
       end
 
       @logger.info "Configuration used by debug:"
-      hash.each do |key, value|
+      full_options.each do |key, value|
         @logger.info "  #{key}: #{value}"
       end
-     
-      n = hash[:n]
-      first_row = hash[:first_row] || 1
+      
+      n = full_options[:n]
+      first_row = full_options[:first_row] || 1
       last_row = first_row + n - 1
 
       @logger.info "  Last row (according to roo): #{sheet.last_row}"
@@ -356,22 +380,22 @@ module Dreader
           
           coord = "row #{row_number} (col #{index + 1}, value: #{cell})"
 
-          if hash[:process]
+          if full_options[:process]
             begin
               processed = colspec[:process] ? colspec[:process].call(cell) : cell
               processed_str = "processed: '#{processed}' (#{processed.class})"
             rescue => e
-              @logger.err "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
+              @logger.error "#{__callee__}: 'check' specification for :#{colname} raised an exception at #{coord}"
               raise e
             end
           end
-          if hash[:check]
+          if full_options[:check]
             begin
               processed = colspec[:process] ? colspec[:process].call(cell) : cell
               check = colspec[:check] ? colspec[:check].call(processed) : "no check specified"
               checked_str = "checked: '#{check}'"
             rescue => e
-              @logger.err "#{__callee__}: 'check' specification for #{colname} raised an exception at #{coord}"
+              @logger.error "#{__callee__}: 'check' specification for #{colname} raised an exception at #{coord}"
               raise e
             end
           end
@@ -391,13 +415,13 @@ module Dreader
         @virtualcols.each do |virtualcol|
           begin
             # add the cell to the table
-            r[virtualcol[:name]] = {
+            row[virtualcol[:name]] = {
               value: virtualcol[:process].call(row),
               virtual: true
             }
           rescue => e
             coord = "row #{row[row.keys.first][:row_number]}"
-            @logger.err "#{__callee__}: 'process' specification for :#{virtualcol[:name]} raised an exception at #{coord}"
+            @logger.error "#{__callee__}: 'process' specification for :#{virtualcol[:name]} raised an exception at #{coord}"
             raise e
           end
         end
@@ -430,5 +454,18 @@ module Dreader
       else raise "Unknown extension: #{ext}"
       end
     end
+
+    def colref_to_i(colref)
+      return colref if colref.instance_of?(Integer)
+      value = 0
+      power = 1
+      colref.to_s.reverse.split("").map do |char|
+        value = value + power * (1 + char.ord - 'A'.ord)
+        power = power * 26
+      end
+      value - 1
+    end
+
+
   end
 end

@@ -7,10 +7,12 @@ i.options do
 end
 
 i.column :name do
+  doc "A is the name string"
   colref 'A'
 end
 
 i.column :birthdate do
+  doc "Birthdate contains a full date (i.e., including the year)"
   colref 'B'
 
   process do |c|
