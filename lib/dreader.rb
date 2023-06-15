@@ -198,6 +198,8 @@ module Dreader
       end
     end
 
+    alias columns bulk_declare
+
     # virtual columns define derived attributes
     # the code specified in the virtual column is executed after reading
     # a row and before applying the mapping function
