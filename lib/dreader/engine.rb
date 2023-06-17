@@ -183,8 +183,8 @@ module Dreader
           colname = colspec[:name]
 
           r[colname] = Hash.new
-          r[colname][:row_number] = row_number
-          r[colname][:col_number] = colspec[:colref]
+          r[colname][:row] = row_number
+          r[colname][:col] = colspec[:colref]
 
           coord = "row #{row_number} (col #{colspec[:colref]}, value: #{cell})"
 
@@ -197,6 +197,7 @@ module Dreader
 
               if !pass
                 r[colname][:error] = true
+
                 @errors << {
                   callee: __callee__, cell_value: cell, colname: colname,
                   row: row_number, col: colspec[:colref], message: error_message
