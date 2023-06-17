@@ -177,19 +177,13 @@ module Dreader
       @errors = []
 
       (first_row..last_row).each do |row_number|
-        r = Hash.new
-        r[:row_errors] = []
-        r[:row_number] = row_number
+        r = { row_number: row_number, row_errors: [] }
         
         @colspec.each_with_index do |colspec, index|
           cell = sheet.cell(row_number, colspec[:colref])
           colname = colspec[:name]
 
-          r[colname] = Hash.new
-          r[colname][:row] = row_number
-          r[colname][:col] = colspec[:colref]
-          r[colname][:error] = false
-
+          r[colname] = { row: row_number, col: colspec[:colref], error: false }
           coord = "row #{row_number} (col #{colspec[:colref]}, value: #{cell})"
 
           # check raw data
@@ -248,9 +242,9 @@ module Dreader
               raise e
             end
           end
-
-          @table << r
         end
+
+        @table << r
       end
 
       @table
@@ -365,13 +359,13 @@ module Dreader
               @logger.debug "virtual_column #{colname} raw_check #{error_message}: '#{pass}'" if debug
 
               if !pass
-                r[colname][:error] = true
-                @errors << {
+                row[colname][:error] = true
+                error = {
                   callee: __callee__, cell_value: :row, colname: colname,
                   row: row_number, col: colspec[:colref], message: error_message
                 }
-              else
-                r[colname][:error] = false
+                @errors << error
+                row[:row_errors] = (row[:row_errors] || []) + [error]
               end
             rescue => e
               @logger.error "#{__callee__}: check_raw (#{error_message}) for :#{colname} raised an exception at #{coord}"
@@ -399,13 +393,13 @@ module Dreader
               @logger.debug "virtual_column #{colname}, check #{error_message}: '#{pass}'" if debug
 
               if !pass
-                r[colname][:error] = true
-                @errors << {
+                row[colname][:error] = true
+                error = {
                   callee: __callee__, cell_value: :row, colname: colname,
                   row: row_number, col: colspec[:colref], message: error_message
                 }
-              else
-                r[colname][:error] = r[colname][:error] ? r[colname][:error] : false
+                @errors << error
+                row[colname][:row_errors] = (row[colname][:raw_errors] || []) + [error]
               end
 
             rescue => e
