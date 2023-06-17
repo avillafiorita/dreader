@@ -193,7 +193,7 @@ module Dreader
             begin
               pass = check_function.call(cell)
 
-              @logger.debug = "raw_check #{error_message}: '#{pass}'" if debug
+              @logger.debug "raw_check #{error_message}: '#{pass}'" if debug
 
               if !pass
                 r[colname][:error] = true
@@ -227,7 +227,7 @@ module Dreader
             begin
               pass = check_function.call(value)
 
-              @logger.debug = "check #{error_message}: '#{pass}'" if debug
+              @logger.debug "check #{error_message}: '#{pass}'" if debug
 
               if !pass
                 r[colname][:error] = true
@@ -349,19 +349,16 @@ module Dreader
     # an empty array is a good news
     attr_reader :errors
 
-
-    # TODO: REFACTOR
-
     def virtual_columns
       # execute the virtual column specification
       @table.each do |row|
         @virtualcols.each do |virtualcol|
           # check raw data
-          colspec[:checks_raw].each do |error_message, check_function|
+          virtualcol[:checks_raw].each do |error_message, check_function|
             begin
-              pass = check_function.call(cell)
+              pass = check_function.call(row)
 
-              @logger.debug = "virtual_column #{colname} raw_check #{error_message}: '#{pass}'" if debug
+              @logger.debug "virtual_column #{colname} raw_check #{error_message}: '#{pass}'" if debug
 
               if !pass
                 r[colname][:error] = true
@@ -391,11 +388,11 @@ module Dreader
           end
 
           # check data after process
-          colspec[:checks].each do |error_message, check_function|
+          virtualcol[:checks].each do |error_message, check_function|
             begin
               pass = check_function.call(row)
 
-              @logger.debug = "virtual_column #{colname}, check #{error_message}: '#{pass}'" if debug
+              @logger.debug "virtual_column #{colname}, check #{error_message}: '#{pass}'" if debug
 
               if !pass
                 r[colname][:error] = true
@@ -453,7 +450,5 @@ module Dreader
       end
       value - 1
     end
-
-
   end
 end
