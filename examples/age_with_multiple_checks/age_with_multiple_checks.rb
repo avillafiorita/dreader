@@ -16,11 +16,11 @@ i.column :name do
   colref 'A'
 
   check_raw :name_too_short do |cell|
-    cell.size < 7
+    cell&.size < 7
   end
 
   check_raw :name_too_long do |cell|
-    cell.size > 10
+    cell&.size > 10
   end
 end
 
@@ -44,16 +44,17 @@ i.virtual_column :age do
 end
 
 i.mapping do |row|
-  # not very nice, but it works
-  this_row = row.values.first[:row]
-  errors_for_row = Dreader::Util.errors(i.errors, this_row)
+  errors_for_row = row[:row_errors]
 
   if errors_for_row.any?
-    puts "ATTENTION: Record has an error!"
+    puts "ATTENTION: Record at row #{row[:row_number]} has the following errors:"
+    errors_for_row.each do |error|
+      puts "  " + error[:message].to_s
+    end
+  else
+    r = Dreader::Util.simplify(row)
+    puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
   end
-
-  r = Dreader::Util.simplify(row)
-  puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
 end
 
 i.read filename: "Birthdays.ods"
