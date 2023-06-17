@@ -11,14 +11,12 @@ module Dreader
     # simplify hash
     # {name: "A", surname: "B"}
     #
-    # remove all keys which do not have a [:value] (for instance row_errors
-    # and row_number)
+    # remove all keys which are not part of the data read (row_number and
+    # row_errors)
     def self.simplify(hash)
-      new_hash = {}
-      hash.keys.map do |colname|
-        new_hash[colname] = hash[colname][:value] if hash[colname].key?(:value)
-      end.compact
-      new_hash
+      (hash.keys - %i[row_number row_errors]).map do |colname|
+        [colname, hash[colname][:value]]
+      end.to_h
     end
 
     # given a hash returned by Engine, keep the "kept" keys in the top
