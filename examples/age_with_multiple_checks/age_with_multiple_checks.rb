@@ -1,0 +1,62 @@
+require 'dreader'
+
+i = Dreader::Engine.new
+
+i.options do
+  first_row 2
+  debug true
+end
+
+#
+# Here we intentionally fail on good data
+#
+i.column :name do
+  doc "A is the name string"
+
+  colref 'A'
+
+  check_raw :name_too_short do |cell|
+    cell.size < 7
+  end
+
+  check_raw :name_too_long do |cell|
+    cell.size > 10
+  end
+end
+
+i.column :birthdate do
+  doc "Birthdate contains a full date (i.e., including the year)"
+  colref 'B'
+
+  process do |c|
+    Date.parse(c)
+  end
+end
+
+i.virtual_column :age do
+  process do |row|
+    birthdate = row[:birthdate][:value]
+    birthday = Date.new(Date.today.year, birthdate.month, birthdate.day)
+    today = Date.today
+
+    [0, today.year - birthdate.year - (birthday < today ? 1 : 0)].max
+  end
+end
+
+i.mapping do |row|
+  # not very nice, but it works
+  this_row = row.values.first[:row]
+  errors_for_row = Dreader::Util.errors(i.errors, this_row)
+
+  if errors_for_row.any?
+    puts "ATTENTION: Record has an error!"
+  end
+
+  r = Dreader::Util.simplify(row)
+  puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
+end
+
+i.read filename: "Birthdays.ods"
+i.virtual_columns
+i.process
+
