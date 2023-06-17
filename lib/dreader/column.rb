@@ -14,7 +14,7 @@ module Dreader
       @colref = colref
     end
 
-    def check_raw(message, &block)
+    def check_raw(message = :error, &block)
       @checks_raw[message] = block
     end
 
@@ -22,7 +22,7 @@ module Dreader
       @process = block
     end
 
-    def check(message, &block)
+    def check(message = :error, &block)
       @checks[message] = block
     end
 
