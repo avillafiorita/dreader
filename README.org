@@ -73,13 +73,13 @@ Print name and age of people from the following data:
     colref 'A'
   end
 
-  # column B contains :birthdate, a date
-  i.column :birthdate do
-    colref 'B'
+  # column B contains :birthdate, a date. We can use a Hash and omit colref
+  i.column({ birthdate: 'B' }) do
     process do |c|
       Date.parse(c)
     end
   end
+
   # for each line, :age is computed from :birthdate
   i.virtual_column :age do
     process do |row|
@@ -89,6 +89,7 @@ Print name and age of people from the following data:
       [0, today.year - birthdate.year - (birthday < today ? 1 : 0)].max
     end
   end
+
   # this is how we process each line of the input file
   i.mapping do |row|
     r = Dreader::Util.simplify(row)
@@ -101,6 +102,17 @@ Print name and age of people from the following data:
   i.virtual_columns
   # run the mapping declaration
   i.process
+
+  #
+  # Here we can do further processing on the data
+  #
+  File.open("ages.txt", "w") do |file|
+    i.table.each do |row|
+      unless row[:row_errors].any?
+        file.puts "#{row[:name][:value]} #{row[:age][:value]}"
+      end
+    end
+  end
 #+END_EXAMPLE
 
 ** Gentler Introduction
@@ -113,8 +125,14 @@ To write an import function with Dreader:
   and check parsed data
 - Add virtual columns, that is, columns computed from other values
   in the row
-- Specify how to process data each line.  This is, for instance, where you
-  put together columns into a record
+- Specify how to process data each line. This is where you do the actual work
+  (for instance, if you process a file line by line) or put together data for
+  processing after the file has been fully read --- see the next step.
+
+Dreader has now collected and shaped the data according to your instructions
+and collected errors in the process.  We are now ready to do the actual
+processing:
+
 - Do the processing
 
 Each step is described in more details in the following sections.
@@ -162,6 +180,20 @@ where:
   contain "garbage" after the records.
 - (optional) =sheet= is the sheet name or number to read from. If not
   specified, the first (default) sheet is used
+
+#+BEGIN_NOTES
+You can override some of the defaults by passing a hash as argument to
+the =read= function. For instance:
+
+#+BEGIN_EXAMPLE ruby
+  i.read filename: another_filepath
+#+END_EXAMPLE
+
+will read data from =another_filepath=, rather than from the filename
+specified in the options. This might be useful, for instance, if the
+same specification has to be used for different files.
+#+END_NOTES
+
 
 *** Declare the content of columns and how to parse them
 
@@ -365,39 +397,11 @@ read from the previous example:
 Virtual columns are, of course, available to the =mapping= directive
 (see below).
 
-*** Check a row before processing
-
-If you need to check data by row (rather than cell by cell), you can use a
-virtual column.
-
-The virtual column definition will contain code that returns a Boolean. It is
-your responsibility to check that the =:value= of the column is actually =true=,
-before applying the mapping.
-
-#+begin_example ruby
-i.virtual_column :global_check do
-  doc "Name or Surname must exist"
-  process do |row|
-    row[:name] || row[:surname]
-  end
-end
-#+end_example
-
-Notice that you can check the value in the =mapping= directive, that is:
-
-#+begin_example ruby
-i.mapping do |row|
-  unless row[:global_check][:value] == false
-  [...]
-end
-#+end_example
-
 *** Specify how to process each line
 
-Finally the =mapping= directive specifies what to do with each line
-read.  The =mapping= declaration takes an arbitrary piece of ruby
-code, which can reference the fields using the column names we
-declared.
+The =mapping= directive specifies what to do with each line read.  The
+=mapping= declaration takes an arbitrary piece of ruby code, which can
+reference the fields using the column names we declared.
 
 For instance the following code gets the value of column =:name=, the
 value of column =:age= and prints them to standard output
@@ -408,65 +412,130 @@ value of column =:age= and prints them to standard output
   end
 #+END_EXAMPLE
 
-The data read from each row of our input data is stored in a
-hash. The hash uses column names as the primary key and stores the
-values in the =:value= key.
+The data read from each row of our input data is stored in a hash. The hash
+uses column names as the primary key and stores the values in the =:value=
+key.
 
+*** Process data
 
+If =mapping= does not work for your data processing activities (e.g., you need
+to make elaborations on data which span different rows), you can add your own
+code after the =process= directive.
 
+A typical scenario works as follows:
 
-*** Do the processing
-
-We are now all set and we can start working with the data.
-
-First use =read= or =load= (synonyms), to read all data.
+1. Use =read= or =load= (synonyms), to read all data.
 
 #+BEGIN_EXAMPLE ruby
   i.read
 #+END_EXAMPLE
 
-After reading the data, we can use =errors= to see whether any of the
-=check= functions failed:
+2. Use =errors= to see whether any of the check functions failed:
 
 #+BEGIN_EXAMPLE ruby
-  array_of_strings = i.errors
-  array_of_strings.each do |error_line|
-    puts error_line
+  array_of_hashes = i.errors
+  array_of_hashes.each do |error_hash|
+    puts error_hash
   end
 #+END_EXAMPLE
 
-We can then use =virtual_columns= to process data and generate the
-virtual columns:
+3. Use =virtual_columns= to generate the virtual columns:
 
 #+BEGIN_EXAMPLE ruby
   i.virtual_columns
 #+END_EXAMPLE
 
-Finally we can use the =process= function to execute the =mapping=
+(Optionally: check again for errors.)
+
+4. Use the =process= function to execute the =mapping=
 directive on each line read from the file.
 
 #+BEGIN_EXAMPLE ruby
   i.process
 #+END_EXAMPLE
 
+(Optionally: check again for errors.)
+
+5. Add your own code to process data. Use the =table= function to access data.
+
 Look in the examples directory for further details and a couple of
 working examples.
 
-#+BEGIN_NOTES
-You can override some of the defaults by passing a hash as
-argument to read. For instance:
+*** Managing Errors
 
-#+BEGIN_EXAMPLE ruby
-  i.read filename: another_filepath
-#+END_EXAMPLE
+**** Finding errors in input data
 
-will read data from =another_filepath=, rather than from the filename
-specified in the options. This might be useful, for instance, if the
-same specification has to be used for different files.
-#+END_NOTES
+Dreader collects errors in three specific ways:
 
+1. In each column specification, using =check_raw= and =check=.  This allows
+   to check each field for errors (e.g., a =nil= value in a cell)
+2. In virtual columns, using =check_raw= and =check=.  This allows to perform
+   more complex checks by putting together all the values read from a row
+   (e.g., =to_date= occurs before =from_date=)
 
-** Generating a Template from the specification
+The following, for instance checks that name or surname have a valid value:
+
+#+begin_example ruby
+i.virtual_column :global_check do
+  doc "Name or Surname must exist"
+  check :name_or_surname_must_be_defined do |row|
+    row[:name] || row[:surname]
+  end
+end
+#+end_example
+
+If you prefer, you can also define a virtual column that contains the value of
+the check:
+
+#+begin_example ruby
+i.virtual_column :name_or_surname_exist do
+  doc "Name or Surname must exist"
+  process do |row|
+    row[:name] || row[:surname]
+  end
+end
+#+end_example
+
+You can then act in the mapping directive according to value returned by the
+virtual column:
+
+#+begin_example ruby
+i.mapping do |row|
+  unless row[:global_check][:value] == false
+  [...]
+end
+#+end_example
+
+**** Managing Errors
+
+You can check for errors in two different ways:
+
+The first is in the =mapping= directive, where can check whether some checks for
+the =row= failed, by:
+
+1. checking from the =:error= boolean key associated to each column, that is:
+
+   =row[<column_name>][:error]=
+
+2. looking at the value of the =:row_errors= key, which contains all error messages
+   generated for the row:
+
+   =row[:row_errors]=
+
+3. After the processing, by using the method =errors=, which lists all the errors.
+
+The utility function =Dreader::Util.errors= takes as input the errors generated by
+Dreader and extract those of a specific row and, optionally column:
+
+#+begin_example ruby
+  # get all the errors at line 2
+  Dreader::Util.errors i.errors, 2
+
+  # get all the errors at line 2, column 'C'
+  Dreader::Util.errors i.errors, 2, 3
+#+end_example
+
+* Generating a Template from the specification
 
 From version 0.6.0 =dreader= allows to generate a template starting from the
 specification.
@@ -513,6 +582,8 @@ following structure:
     col_name1: { <info about col_name_1 in row_j> },
     [...]
     col_nameN: { <info about col_name_N in row_j> },
+    row_errors: [ <errors associated to row> ],
+    row_number: <row number>
   }
 #+END_EXAMPLE
 
@@ -548,6 +619,7 @@ Thus, for instance, given the example above returns:
   ]
 #+END_EXAMPLE
 
+
 * Simplifying the hash with the data read
 
 The =Dreader::Util= class provides some functions to simplify the
@@ -569,6 +641,9 @@ and making the value accessible directly from the name of the column.
   { name: "John", age: 30 }
 #+END_EXAMPLE
 
+*As an additional bonus, it removes the keys =row_number= and =row_errors=,
+which are not part of the data read, in the first place.*
+
 ** Slice and Clean select columns
 
 =Dreader::Util.slice hash, keys= and =Dreader::Util.clean hash, keys=,
@@ -582,10 +657,10 @@ Ruby Hash class already provides similar methods.)
     age:  { value: 30, row_number: 1, col_number: 2, errors: nil }}
 
   Dreader::Util.slice i.table[0], :name
-  {name: { value: "John", row_number: 1, col_number: 1, errors: nil}
+  { name: { value: "John", row_number: 1, col_number: 1, errors: nil}
 
   Dreader::Util.clean i.table[0], :name
-  {age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
+  { age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
 #+END_EXAMPLE
 
 The methods =slice= and =clean= are more useful when used in
@@ -602,8 +677,8 @@ conjuction with =simplify=:
   { name: "John" }
 #+END_EXAMPLE
 
-Notice that the output produced by =slice= and =simplify= is a hash which
-can be used to create an =ActiveRecord= object.
+The output produced by =slice= and =simplify= is a hash which can be used to
+create an =ActiveRecord= object.
 
 ** Better Integration with ActiveRecord
 
@@ -639,6 +714,16 @@ read:
 
 Notice that =check= implies =process=, since =check= is invoked on the
 output of the =process= directive.`
+
+If you prefer, in alternative to =debug= you can also use configuration
+variables (but then you need to change the configuration according to the
+environment):
+
+#+begin_example ruby
+  i.options do
+    debug true
+  end
+#+end_example
 
 * Changelog
 

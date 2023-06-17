@@ -48,9 +48,6 @@ module Dreader
       hash.reject { |key, _| keys.include?(key) }
     end
 
-    # no need to use new fancy names: use the same name Ruby uses
-    alias reject clean
-
     # given a hash, return a new hash with key and whose value is
     # the hash
     #
