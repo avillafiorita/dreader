@@ -178,6 +178,9 @@ module Dreader
 
       (first_row..last_row).each do |row_number|
         r = Hash.new
+        r[:row_errors] = []
+        r[:row_number] = row_number
+        
         @colspec.each_with_index do |colspec, index|
           cell = sheet.cell(row_number, colspec[:colref])
           colname = colspec[:name]
@@ -185,6 +188,7 @@ module Dreader
           r[colname] = Hash.new
           r[colname][:row] = row_number
           r[colname][:col] = colspec[:colref]
+          r[colname][:error] = false
 
           coord = "row #{row_number} (col #{colspec[:colref]}, value: #{cell})"
 
@@ -197,13 +201,12 @@ module Dreader
 
               if !pass
                 r[colname][:error] = true
-
-                @errors << {
+                error = {
                   callee: __callee__, cell_value: cell, colname: colname,
                   row: row_number, col: colspec[:colref], message: error_message
                 }
-              else
-                r[colname][:error] = false
+                @errors << error
+                r[:row_errors] << error
               end
             rescue => e
               @logger.error "#{__callee__}: check_raw (#{error_message}) for :#{colname} raised an exception at #{coord}"
@@ -232,12 +235,12 @@ module Dreader
 
               if !pass
                 r[colname][:error] = true
-                @errors << {
+                error = {
                   callee: __callee__, cell_value: cell, colname: colname,
                   row: row_number, col: colspec[:colref], message: error_message
                 }
-              else
-                r[colname][:error] = r[colname][:error] ? r[colname][:error] : false
+                @errors << error
+                r[:row_errors] << error
               end
 
             rescue => e
