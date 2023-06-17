@@ -1,0 +1,38 @@
+module Dreader
+  # service class to implement the column DSL language
+  class Column
+    def initialize
+      @checks_raw = {}
+      @checks = {}
+    end
+
+    def doc(doc)
+      @doc = doc
+    end
+
+    def colref(colref)
+      @colref = colref
+    end
+
+    def check_raw(message, &block)
+      @checks_raw[message] = block
+    end
+
+    def process(&block)
+      @process = block
+    end
+
+    def check(message, &block)
+      @checks[message] = block
+    end
+
+    def to_hash
+      {
+        checks_raw: @checks_raw,
+        process: @process,
+        checks: @checks,
+        doc: @doc
+      }
+    end
+  end
+end
