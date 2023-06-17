@@ -31,6 +31,7 @@ module Dreader
         checks_raw: @checks_raw,
         process: @process,
         checks: @checks,
+        colref: @colref,
         doc: @doc
       }
     end
