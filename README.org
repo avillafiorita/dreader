@@ -184,27 +184,69 @@ There are two notations:
 The reference to a column can either be a letter or a number. First column
 is ='A'= or =1=.
 
-The =column= declaration can contain three Ruby blocks:
+The =column= declaration can contain Ruby blocks:
 
-- =check_raw= checks raw data as read from the input file. It can be used, for
-  instance, to verify presence of a value in the input file
+- one or more =check_raw= block check raw data as read from the input
+  file. They can be used, for instance, to verify presence of a value in the
+  input file.
 - =process= can be used to transform data into something closer to the input
   data required for the importing (e.g., it can be used for downcase or
   strip a string)
-- and =check= performs a check on the =process=ed data, to check for errors
-  (For instance, that a number is in a given range).
+- one or more =check= block perform a check on the =process=ed data, to check
+  for errors. They can be used, for instance, to check that a model built with
+  =process= is valid.
 
-Additionally, two strings/symbols can be used to further specify error
-messages:
+#+begin_example
+  i.column({ name: 'A' }) do
+    check_raw do |cell|
+      !cell.nil?
+    end
+  end
+#+end_example
 
-- =check_raw_message= can be used to specify the error message when
-  =check_raw= fails
-- =check_message= can be used to specify the error message when =check= fails
-  
+#+begin_quote
+  *If you declare more than a check block of the same type per column, use a
+  unique symbol to distinguish the blocks or the error messages will be
+  overwritten*.
+#+end_quote
+
+#+begin_example
+  i.column({ name: 'A' }) do
+    check_raw :must_be_non_nil do |cell|
+      !cell.nil?
+    end
+
+    check_raw :first_letter_must_be_a do |cell|
+      cell[0] == 'A'
+    end
+  end
+#+end_example
+
 #+begin_quote
   =process= is always executed before =check=. If you want to check raw data
   use the =check_raw= directive.
 #+end_quote
+
+#+begin_quote
+  There can be only one process block.  *If you define more than one per
+  column, only the last one is executed.*
+#+end_quote
+
+#+begin_example
+  i.column({ name: 'A' }) do
+    check_raw do |cell|
+      # Here cell is like in the input file
+    end
+
+    process do |cell|
+      cell.upcase
+    end
+
+    check do |cell|
+      # Here cell is upcase and
+    end
+  end
+#+end_example
 
 For instance, given the tabular data:
 
