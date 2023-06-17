@@ -4,6 +4,7 @@ i = Dreader::Engine.new
 
 i.options do
   first_row 2
+  debug true
 end
 
 i.column :name do
