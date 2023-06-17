@@ -142,34 +142,31 @@ module Dreader
 
       @logger = options[:logger] if options[:logger]
       @logger.level = options[:logger_level] if options[:logger_level]
+      @debug = options[:debug] == true
 
       spreadsheet = Dreader::Engine.open_spreadsheet (options[:filename])
       sheet = spreadsheet.sheet(options[:sheet] || 0)
       first_row = options[:first_row] || 1
       last_row = options[:last_row] || sheet.last_row
 
-      debug = options[:debug] == true
-      if debug
+      if @debug
         # override some defaults
         @logger.level = Logger::DEBUG
 
         # override the number of lines read
         options[:n] ||= 10 unless options[:n]
         last_row = options[:first_row] + options[:n].to_i - 1
-
+      
         # apply some defaults for debugging, if not defined in the options
         [:check_raw, :process, :check].map do |key|
           options[key] = true unless options.key?(key)
         end
+      end
 
-        @logger.info "Current configuration:"
-        @options.each do |key, value|
-          @logger.info "  #{key}: #{value}"
-        end
-
-        @logger.info "Configuration used by debug:"
-        options.each do |key, value|
-          @logger.info "  #{key}: #{value}"
+      { current: @options, debug: options}.each do |k, v|
+        @logger.debug "#{k.capitalize} configuration:"
+        v.each do |key, value|
+          @logger.debug "  #{key}: #{value}"
         end
       end
       
@@ -184,64 +181,27 @@ module Dreader
           colname = colspec[:name]
 
           r[colname] = { row: row_number, col: colspec[:colref], error: false }
-          coord = "row #{row_number} (col #{colspec[:colref]}, value: #{cell})"
+
+          @logger.debug "Processing row: #{row_number}, col: #{colspec[:colref]}"
 
           # check raw data
-          colspec[:checks_raw].each do |error_message, check_function|
-            begin
-              pass = check_function.call(cell)
-
-              @logger.debug "raw_check #{error_message}: '#{pass}'" if debug
-
-              if !pass
-                r[colname][:error] = true
-                error = {
-                  callee: __callee__, cell_value: cell, colname: colname,
-                  row: row_number, col: colspec[:colref], message: error_message
-                }
-                @errors << error
-                r[:row_errors] << error
-              end
-            rescue => e
-              @logger.error "#{__callee__}: check_raw (#{error_message}) for :#{colname} raised an exception at #{coord}"
-              raise e
-            end
-          end
+          check_data(colspec[:checks_raw], r, colname, row_number, colspec[:colref], cell)
 
           # process data
           begin
             processed = colspec[:process] ? colspec[:process].call(cell) : cell
 
-            @logger.debug "processed: '#{processed}' (#{processed.class})" if debug
+            @logger.debug "processed: '#{processed}' (#{processed.class})"
 
             r[colname][:value] = value = processed
           rescue => e
+            coord = coord(row_number, colspec[:colref], cell)
             @logger.error "#{__callee__}: 'process' for :#{colname} raised an exception at #{coord}"
             raise e
           end
 
           # check data after process
-          colspec[:checks].each do |error_message, check_function|
-            begin
-              pass = check_function.call(value)
-
-              @logger.debug "check #{error_message}: '#{pass}'" if debug
-
-              if !pass
-                r[colname][:error] = true
-                error = {
-                  callee: __callee__, cell_value: cell, colname: colname,
-                  row: row_number, col: colspec[:colref], message: error_message
-                }
-                @errors << error
-                r[:row_errors] << error
-              end
-
-            rescue => e
-              @logger.error "#{__callee__}: check (#{error_message}) for :#{colname} raised an exception at #{coord}"
-              raise e
-            end
-          end
+          check_data(colspec[:checks], r, colname, row_number, colspec[:colref], cell)
         end
 
         @table << r
@@ -256,6 +216,75 @@ module Dreader
     # configuration
     def debug(args = {})
       read(args.merge({ debug: true }))
+    end
+
+    # get (processed) row number
+    #
+    # - row_number is the row to get: index starts at 1.
+    #
+    # get_row(1) get the first line read, that is, the row specified
+    # by `first_row` in `options` (or in read)
+    #
+    # You need to invoke read first
+    def get_row(row_number)
+      if row_number > @table.size
+        @logger.error "#{__callee__}: 'row_number' is out of range (did you invoke read?)"
+        exit
+      elsif row_number <= 0
+        @logger.error "#{__callee__}: 'row_number' is zero or negative (first row is 1)."
+      else
+        @table[row_number - 1]
+      end
+    end
+
+    # return an array of hashes with all the errors we have encounterd
+    # an empty array is a good news
+    attr_reader :errors
+
+    def virtual_columns(hash = {})
+      # execute the virtual column specification
+      @table.each do |r|
+        row = r[:row_number]
+
+        @virtualcols.each do |virtualcol|
+          name = virtualcol[:name]
+          
+          @logger.debug "working on virtual_column #{name}"
+
+          # :full_row and :col are used if an error is raised, to pinpoint the location
+          # in our case is the full row
+          check_data(virtualcol[:checks_raw], r, name, row, :col, :full_row)
+
+          begin
+            # add the cell to the table
+            r[virtualcol[:name]] = {
+              value: virtualcol[:process].call(r),
+              virtual: true
+            }
+          rescue => e
+            coord = coord(row, :col, :full_row)
+            @logger.error "#{__callee__}: check_raw/process/raw specification for :#{name} raised an exception at #{coord}"
+            raise e
+          end
+
+          # check data after process
+          # :full_row and :col are used if an error is raised, to pinpoint the location
+          # in our case is the full row
+          check_data(virtualcol[:checks], r, name, row, :col, :full_row)
+        end
+      end
+    end
+
+    # apply the mapping code to the array
+    # it makes sense to invoke it only once
+    #
+    # the mapping is applied only if it defined
+    def process
+      @table.each { |row| @mapping&.call(row) }
+    end
+
+    def to_s
+      @table.to_s
     end
 
     #
@@ -324,105 +353,6 @@ module Dreader
       workbook.close
     end
 
-    # get (processed) row number
-    #
-    # - row_number is the row to get: index starts at 1.
-    #
-    # get_row(1) get the first line read, that is, the row specified
-    # by `first_row` in `options` (or in read)
-    #
-    # You need to invoke read first
-    def get_row(row_number)
-      if row_number > @table.size
-        @logger.error "#{__callee__}: 'row_number' is out of range (did you invoke read?)"
-        exit
-      elsif row_number <= 0
-        @logger.error "#{__callee__}: 'row_number' is zero or negative (first row is 1)."
-      else
-        @table[row_number - 1]
-      end
-    end
-
-    # return an array of hashes with all the errors we have encounterd
-    # an empty array is a good news
-    attr_reader :errors
-
-    def virtual_columns
-      # execute the virtual column specification
-      @table.each do |row|
-        @virtualcols.each do |virtualcol|
-          # check raw data
-          virtualcol[:checks_raw].each do |error_message, check_function|
-            begin
-              pass = check_function.call(row)
-
-              @logger.debug "virtual_column #{colname} raw_check #{error_message}: '#{pass}'" if debug
-
-              if !pass
-                row[colname][:error] = true
-                error = {
-                  callee: __callee__, cell_value: :row, colname: colname,
-                  row: row_number, col: colspec[:colref], message: error_message
-                }
-                @errors << error
-                row[:row_errors] = (row[:row_errors] || []) + [error]
-              end
-            rescue => e
-              @logger.error "#{__callee__}: check_raw (#{error_message}) for :#{colname} raised an exception at #{coord}"
-              raise e
-            end
-          end
-
-          begin
-            # add the cell to the table
-            row[virtualcol[:name]] = {
-              value: virtualcol[:process].call(row),
-              virtual: true
-            }
-          rescue => e
-            coord = "row #{row[row.keys.first][:row_number]}"
-            @logger.error "#{__callee__}: check_raw/process/raw specification for :#{virtualcol[:name]} raised an exception at #{coord}"
-            raise e
-          end
-
-          # check data after process
-          virtualcol[:checks].each do |error_message, check_function|
-            begin
-              pass = check_function.call(row)
-
-              @logger.debug "virtual_column #{colname}, check #{error_message}: '#{pass}'" if debug
-
-              if !pass
-                row[colname][:error] = true
-                error = {
-                  callee: __callee__, cell_value: :row, colname: colname,
-                  row: row_number, col: colspec[:colref], message: error_message
-                }
-                @errors << error
-                row[colname][:row_errors] = (row[colname][:raw_errors] || []) + [error]
-              end
-
-            rescue => e
-              @logger.error "#{__callee__}: check (#{error_message}) for :#{colname} raised an exception at #{coord}"
-              raise e
-            end
-          end
-        end
-      end
-    end
-
-    # apply the mapping code to the array
-    # it makes sense to invoke it only once
-    #
-    # the mapping is applied only if it defined
-    def process
-      @table.each { |row| @mapping&.call(row) }
-    end
-
-    def to_s
-      @table.to_s
-    end
-
     private
 
     def self.open_spreadsheet(filename)
@@ -448,5 +378,46 @@ module Dreader
       end
       value - 1
     end
+
+
+    # performs check on data (this is the same code for check_raw and check)
+    # @params
+    # - check_spec :: the set of checks to perform (an array of hashes in the
+    #   form error_message: lambda
+    # - row_hash :: the accumulator where we store data
+    # - colname :: the name of the column (found in the "column" declaration)
+    # - row :: the current row
+    # - col :: the current column (:col when computing on virtual columns, which
+    #   apply to the full row)
+    # - cell :: the content to process (:full_row when using virtual columns)
+    # - debug :: a boolean
+    def check_data(check_spec, row_hash, colname, row, col, cell)
+      check_spec.each do |error_message, check_function|
+        begin
+          pass = check_function.call(cell)
+
+          @logger.debug "#{error_message}: '#{pass}'"
+
+          if !pass
+            row_hash[colname][:error] = true
+            error = {
+              callee: __callee__, cell_value: cell, colname: colname,
+              row: row, col: col, message: error_message
+            }
+            @errors << error
+            row_hash[:row_errors] << error
+          end
+        rescue => e
+          coord = coord(row, col, cell)
+          @logger.error "#{__callee__}: #{error_message} in #{colname} raised an exception at #{coord}"
+          raise e
+        end
+      end
+    end
+
+    def coord(row, col, cell)
+      "row: #{row}, col: #{col}, value: #{cell}"
+    end
   end
 end
+
