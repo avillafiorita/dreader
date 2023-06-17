@@ -32,6 +32,7 @@ stands for *d*ata *r*eader)}
   spec.add_runtime_dependency "roo"
   spec.add_runtime_dependency "fast_excel"
 
+  spec.add_development_dependency "debug", ">= 1.0.0"
   spec.add_development_dependency "bundler", "~> 1.16"
   spec.add_development_dependency "rake", "~> 10.0"
 end
