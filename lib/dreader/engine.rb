@@ -177,31 +177,29 @@ module Dreader
         r = { row_number: row_number, row_errors: [] }
         
         @colspec.each_with_index do |colspec, index|
-          cell = sheet.cell(row_number, colspec[:colref])
+          colref = colspec[:colref]
+          cell = sheet.cell(row_number, colref)
           colname = colspec[:name]
 
-          r[colname] = { row: row_number, col: colspec[:colref], error: false }
-
-          @logger.debug "Processing row: #{row_number}, col: #{colspec[:colref]}"
+          r[colname] = { row: row_number, col: colspec[:colref], value: cell, error: false }
+          @logger.debug "#{__callee__} [ROW DECL] Processing row: #{row_number}, col: #{colref}"
 
           # check raw data
-          check_data(colspec[:checks_raw], r, colname, row_number, colspec[:colref], cell)
+          check_data(colspec[:checks_raw], r, colname)
 
           # process data
+          coord = coord(row_number, colspec[:colref], cell)
           begin
             processed = colspec[:process] ? colspec[:process].call(cell) : cell
-
-            @logger.debug "processed: '#{processed}' (#{processed.class})"
-
-            r[colname][:value] = value = processed
+            @logger.debug "process on #{colname} at #{coord} yields: '#{processed}' (#{processed.class})"
+            r[colname][:value] = processed
           rescue => e
-            coord = coord(row_number, colspec[:colref], cell)
-            @logger.error "#{__callee__}: 'process' for :#{colname} raised an exception at #{coord}"
+            @logger.error "#{__callee__}: process on :#{colname} raised an exception at #{coord}"
             raise e
           end
 
-          # check data after process
-          check_data(colspec[:checks], r, colname, row_number, colspec[:colref], cell)
+          # check data after process - notice that now r contains the value processed by process
+          check_data(colspec[:checks], r, colname)
         end
 
         @table << r
@@ -244,16 +242,10 @@ module Dreader
     def virtual_columns(hash = {})
       # execute the virtual column specification
       @table.each do |r|
-        row = r[:row_number]
-
         @virtualcols.each do |virtualcol|
-          name = virtualcol[:name]
+          colname = virtualcol[:name]
           
-          @logger.debug "working on virtual_column #{name}"
-
-          # :full_row and :col are used if an error is raised, to pinpoint the location
-          # in our case is the full row
-          check_data(virtualcol[:checks_raw], r, name, row, :col, :full_row)
+          check_data(virtualcol[:checks_raw], r, colname, full_row: true)
 
           begin
             # add the cell to the table
@@ -262,15 +254,13 @@ module Dreader
               virtual: true
             }
           rescue => e
-            coord = coord(row, :col, :full_row)
-            @logger.error "#{__callee__}: check_raw/process/raw specification for :#{name} raised an exception at #{coord}"
+            row = r[:row_number]
+            @logger.error "#{__callee__}: process for virtual column :#{name} raised an exception at row #{row}"
             raise e
           end
 
-          # check data after process
-          # :full_row and :col are used if an error is raised, to pinpoint the location
-          # in our case is the full row
-          check_data(virtualcol[:checks], r, name, row, :col, :full_row)
+          # check data after process -- we also have the processed value of the virtual column
+          check_data(virtualcol[:checks], r, colname, full_row: true)
         end
       end
     end
@@ -384,32 +374,43 @@ module Dreader
     # @params
     # - check_spec :: the set of checks to perform (an array of hashes in the
     #   form error_message: lambda
-    # - row_hash :: the accumulator where we store data
-    # - colname :: the name of the column (found in the "column" declaration)
-    # - row :: the current row
-    # - col :: the current column (:col when computing on virtual columns, which
-    #   apply to the full row)
-    # - cell :: the content to process (:full_row when using virtual columns)
+    # - hash :: either the hash of a column or the hash of a row
+    # - colname :: the name of the column we are checking (if we check a column)
+    #              or the column we are computing (virtual columns)
+    # - full_row :: if true, pass the full row to check rather than the value
+    #               of a column
+    #              
     # - debug :: a boolean
-    def check_data(check_spec, row_hash, colname, row, col, cell)
+    def check_data(check_spec, hash, colname, full_row: false)
       check_spec.each do |error_message, check_function|
-        begin
-          pass = check_function.call(cell)
+        # here we extract values by distinguishing whether the hash is that of column
+        # or that of a row
+        if full_row
+          value = hash
+          row = hash[:row_number]
+          col = :full_row
+        else
+          value = hash[colname][:value]
+          row = hash[colname][:row]
+          col = hash[colname][:col]
+        end
+        coord = coord(row, col, value)
 
-          @logger.debug "#{error_message}: '#{pass}'"
+        begin
+          pass = check_function.call(value)
+          @logger.debug "check for #{colname}/#{error_message} at #{coord} yields: '#{pass}'"
 
           if !pass
-            row_hash[colname][:error] = true
+            hash[colname][:error] = true
             error = {
-              callee: __callee__, cell_value: cell, colname: colname,
+              callee: __callee__, cell_value: value, colname: colname,
               row: row, col: col, message: error_message
             }
             @errors << error
-            row_hash[:row_errors] << error
+            hash[:row_errors] << error
           end
         rescue => e
-          coord = coord(row, col, cell)
-          @logger.error "#{__callee__}: #{error_message} in #{colname} raised an exception at #{coord}"
+          @logger.error "#{__callee__} for #{colname}/#{error_message} raised an exception at #{coord}"
           raise e
         end
       end
