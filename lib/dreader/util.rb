@@ -10,9 +10,14 @@ module Dreader
     # hash = {name: {value: "A", ...}, surname: {value: "B", ...}}
     # simplify hash
     # {name: "A", surname: "B"}
+    #
+    # remove all keys which do not have a [:value] (for instance row_errors
+    # and row_number)
     def self.simplify(hash)
       new_hash = {}
-      hash.keys.map { |key| new_hash[key] = hash[key][:value] }
+      hash.keys.map do |colname|
+        new_hash[colname] = hash[colname][:value] if hash[colname].key?(:value)
+      end.compact
       new_hash
     end
 
@@ -43,6 +48,9 @@ module Dreader
       hash.reject { |key, _| keys.include?(key) }
     end
 
+    # no need to use new fancy names: use the same name Ruby uses
+    alias reject clean
+
     # given a hash, return a new hash with key and whose value is
     # the hash
     #
@@ -56,9 +64,13 @@ module Dreader
       { key => hash }
     end
 
-    # get all keys with
-    def self.errors(hash)
-      hash.values.map { |value| value[:errors] }.any?(false)
+    #
+    # Retrieve all errors related to row/col from and Array of error messages
+    #
+    def self.errors(errors_array, row, col = nil)
+      errors_array.select do |error|
+        error[:row] == row && (col.nil? || error[:col] == col)
+      end
     end
   end
 end
