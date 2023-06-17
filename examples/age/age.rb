@@ -40,3 +40,13 @@ i.read filename: "Birthdays.ods"
 i.virtual_columns
 i.process
 
+#
+# Here we can do further processing on the data
+#
+File.open("ages.txt", "w") do |file|
+  i.table.each do |row|
+    unless row[:row_errors].any?
+      file.puts "#{row[:name][:value]} #{row[:age][:value]}"
+    end
+  end
+end
