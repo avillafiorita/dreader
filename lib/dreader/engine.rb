@@ -143,6 +143,8 @@ module Dreader
       @logger = options[:logger] if options[:logger]
       @logger.level = options[:logger_level] if options[:logger_level]
 
+      spreadsheet = Dreader::Engine.open_spreadsheet (options[:filename])
+      sheet = spreadsheet.sheet(options[:sheet] || 0)
       first_row = options[:first_row] || 1
       last_row = options[:last_row] || sheet.last_row
 
@@ -171,9 +173,6 @@ module Dreader
         end
       end
       
-      spreadsheet = Dreader::Engine.open_spreadsheet (options[:filename])
-      sheet = spreadsheet.sheet(options[:sheet] || 0)
-
       @table = []
       @errors = []
 
