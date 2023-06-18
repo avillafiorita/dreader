@@ -244,18 +244,18 @@ module Dreader
       @table.each do |r|
         @virtualcols.each do |virtualcol|
           colname = virtualcol[:name]
+          r[colname] = { virtual: true }
           
           check_data(virtualcol[:checks_raw], r, colname, full_row: true)
 
           begin
             # add the cell to the table
-            r[virtualcol[:name]] = {
-              value: virtualcol[:process].call(r),
-              virtual: true
-            }
+            if virtualcol[:process]
+              r[colname][:value] = virtualcol[:process].call(r)
+            end
           rescue => e
             row = r[:row_number]
-            @logger.error "#{__callee__}: process for virtual column :#{name} raised an exception at row #{row}"
+            @logger.error "#{__callee__}: process for virtual column :#{colname} raised an exception at row #{row}"
             raise e
           end
 
@@ -388,7 +388,7 @@ module Dreader
         if full_row
           value = hash
           row = hash[:row_number]
-          col = :full_row
+          col = :multiple_columns
         else
           value = hash[colname][:value]
           row = hash[colname][:row]
@@ -400,11 +400,14 @@ module Dreader
           pass = check_function.call(value)
           @logger.debug "check for #{colname}/#{error_message} at #{coord} yields: '#{pass}'"
 
-          if !pass
+          if pass != true
             hash[colname][:error] = true
             error = {
-              callee: __callee__, cell_value: value, colname: colname,
-              row: row, col: col, message: error_message
+              callee: __callee__,
+              cell_value: value, colname: colname,
+              row: row, col: col,
+              message: error_message,
+              content: pass
             }
             @errors << error
             hash[:row_errors] << error

@@ -220,13 +220,14 @@ The =column= declaration can contain Ruby blocks:
 
 - one or more =check_raw= block check raw data as read from the input
   file. They can be used, for instance, to verify presence of a value in the
-  input file.
+  input file.  *Check must return true if there are no errors; any other
+  value (e.g. an array of messages) is considered an error.*
 - =process= can be used to transform data into something closer to the input
   data required for the importing (e.g., it can be used for downcase or
   strip a string)
 - one or more =check= block perform a check on the =process=ed data, to check
   for errors. They can be used, for instance, to check that a model built with
-  =process= is valid.
+  =process= is valid.  *Check must return true if there are no errors.*
 
 #+begin_example
   i.column({ name: 'A' }) do
