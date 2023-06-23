@@ -16,6 +16,8 @@ module Dreader
     attr_reader :options
     # the specification of the columns to process
     attr_reader :colspec
+    # some example lines
+    attr_reader :examples
     # the specification of the virtual columns
     attr_reader :virtualcols
     # the data we read
@@ -24,6 +26,7 @@ module Dreader
     def initialize
       @options = {}
       @colspec = []
+      @examples = []
       @virtualcols = []
 
       @logger = Logger.new($stdout)
@@ -100,6 +103,10 @@ module Dreader
     end
 
     alias columns bulk_declare
+
+    def example(hash)
+      @examples << hash
+    end
 
     # virtual columns define derived attributes
     # the code specified in the virtual column is executed after reading
@@ -318,6 +325,7 @@ module Dreader
 
       workbook = FastExcel.open(filename, constant_memory: true)
       worksheet = workbook.add_worksheet("Template")
+      worksheet.auto_width = true
 
       # first_row is indexed from 1 by roo and from 0 by FastExcel
       first_row = [(options[:first_row] || 0) - 2, 0].max
@@ -334,10 +342,23 @@ module Dreader
         worksheet.write_string(first_row, colref, human_readable, bold)
       end
 
-      # here we write the second row
+      # here we create a note with the legenda
       @colspec.each do |colspec|
         colref = colref_to_i(colspec[:colref])
         worksheet.write_string(first_row + 1, colref, colspec[:doc], nil)
+      end
+
+      # here we write some example records
+      @examples.each_with_index do |example_hash, index|
+        example_hash.each do |colname, value|
+          colspec = @colspec.select { |x| x[:name] == colname }.first
+          if colspec
+            colref = colref_to_i(colspec[:colref])
+            worksheet.write_string(index + 3, colref, value, nil)
+          else
+            @logger.err "generate_template: #{colname} used in example is not defined"
+          end
+        end
       end
 
       workbook.close

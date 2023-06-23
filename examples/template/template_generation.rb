@@ -25,6 +25,13 @@ i.column :place_of_birth do
   colref 'E'
 end
 
+i.example({ name: "Galileo Galilei", birthdate: "15/02/1564", place_of_birth: "Pisa" })
+i.example({ name: "Cyrus McCormick", birthdate: "15/02/1809" })
+i.example({ name: "Charles Lewis Tiffany", birthdate: "15/02/1812" })
+i.example({ name: "Ernest Shackleton", birthdate: "15/02/1874" })
+i.example({ name: "Yelena Bonner", birthdate: "15/02/1923" })
+i.example({ name: "Matt Groening", birthdate: "15/02/1954", place_of_birth: "USA" })
+
 # only xlsx at the moment
 i.generate_template template_filename: "birthdays.xlsx"
 

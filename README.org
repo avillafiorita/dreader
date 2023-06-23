@@ -80,6 +80,11 @@ Print name and age of people from the following data:
     end
   end
 
+  # add as many example lines as you want to show examples of good records
+  # these example lines are added to the template generated with
+  # generate_template
+  i.example { name: "John", birthday: "27/03/2020" }
+
   # for each line, :age is computed from :birthdate
   i.virtual_column :age do
     process do |row|
@@ -371,6 +376,7 @@ See [[file:examples/wikipedia_us_cities/us_cities_bulk_declare.rb][us_cities_bul
   hash from the code block.
 #+END_NOTES
 
+
 *** Add virtual columns
 
 Sometimes it is convenient to aggregate or otherwise manipulate the data
@@ -398,6 +404,7 @@ read from the previous example:
 Virtual columns are, of course, available to the =mapping= directive
 (see below).
 
+
 *** Specify how to process each line
 
 The =mapping= directive specifies what to do with each line read.  The
@@ -416,6 +423,7 @@ value of column =:age= and prints them to standard output
 The data read from each row of our input data is stored in a hash. The hash
 uses column names as the primary key and stores the values in the =:value=
 key.
+
 
 *** Process data
 
@@ -461,6 +469,7 @@ directive on each line read from the file.
 
 Look in the examples directory for further details and a couple of
 working examples.
+
 
 *** Managing Errors
 
@@ -536,6 +545,7 @@ Dreader and extract those of a specific row and, optionally column:
   Dreader::Util.errors i.errors, 2, 3
 #+end_example
 
+
 * Generating a Template from the specification
 
 From version 0.6.0 =dreader= allows to generate a template starting from the
@@ -550,11 +560,13 @@ i.generate_template template_filename: "template.xlsx"
 (The =template_filename= directive can also be specified in the =options=
 section).
 
-The template contains two rows:
+The template contains the following rows:
 
 - The first row contains the names of the columns, as specified in the
   =columns= declarations and made into a human readable form.
 - The second row contains the doc strings of the columns, if set.
+- The remaining rows contain the example records added with the
+  =example= directive
 
 The position of the first row is determined by the value of =first_row=, that
 is, if =first_row= is 2 (content starts from the second row), the header row
@@ -562,7 +574,7 @@ is put in row 1.
 
 Only Excel is supported, at the moment.
 
-An example of template generation can be found in the Example section.
+An example of template generation can be found in the Examples.
 
 ** Digging deeper
 
