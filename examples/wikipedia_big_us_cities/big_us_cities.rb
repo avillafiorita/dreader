@@ -2,28 +2,30 @@
 
 require 'dreader'
 
-processor = Dreader::Engine.new
+class Processor < Dreader::Engine
+  options do
+    first_row 2
+    filename "cities_by_state.ods"
+  end
 
-processor.options do
-  first_row 2
-  filename "cities_by_state.ods"
-end
+  column :state do |col|
+    col.colref 'A'
+  end
 
-processor.column :state do |col|
-  col.colref 'A'
-end
+  column :cities do |col|
+    col.colref 'B'
+    col.check do |data|
+      data.class == Integer
+    end
+  end
 
-processor.column :cities do |col|
-  col.colref 'B'
-  col.check do |data|
-    data.class == Integer
+  mapping do |row|
+    hash = Dreader::Util.simplify row
+    puts "  states: #{hash[:state]} number of cities: #{hash[:cities]}"
   end
 end
 
-processor.mapping do |row|
-  hash = Dreader::Util.simplify row
-  puts "  states: #{hash[:state]} number of cities: #{hash[:cities]}"
-end
+processor = Processor.new
 
 printf "Loading the spreadsheet..."
 processor.load
@@ -44,5 +46,5 @@ puts "done!"
 puts "Processing the spreadsheet..."
 processor.process
 puts "... done"
-    
-  
+
+

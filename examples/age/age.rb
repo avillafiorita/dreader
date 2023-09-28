@@ -1,18 +1,18 @@
 require 'dreader'
 
-i = Dreader::Engine.new
+class Reader < Dreader::Engine
 
-i.options do
+options do
   first_row 2
   debug true
 end
 
-i.column :name do
+column :name do
   doc "A is the name string"
   colref 'A'
 end
 
-i.column :birthdate do
+column :birthdate do
   doc "Birthdate contains a full date (i.e., including the year)"
   colref 'B'
 
@@ -21,7 +21,7 @@ i.column :birthdate do
   end
 end
 
-i.virtual_column :age do
+virtual_column :age do
   process do |row|
     birthdate = row[:birthdate][:value]
     birthday = Date.new(Date.today.year, birthdate.month, birthdate.day)
@@ -31,10 +31,13 @@ i.virtual_column :age do
   end
 end
 
-i.mapping do |row|
+mapping do |row|
   r = Dreader::Util.simplify(row)
   puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
 end
+end
+
+i = Reader.new
 
 i.read filename: "Birthdays.ods"
 i.virtual_columns

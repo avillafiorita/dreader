@@ -13,43 +13,44 @@ class City
   end
 end
 
-importer = Dreader::Engine.new
+class Importer < Dreader::Engine
+  # read from us_cities.tsv, lines from 2 to 10 (included)
+  options do
+    filename "us_cities.tsv"
+    first_row 2
+    last_row  10
+  end
 
-# read from us_cities.tsv, lines from 2 to 10 (included)
-importer.options do
-  filename "us_cities.tsv"
-  first_row 2
-  last_row  10
-end
-
-# these are the columns for which we only need to specify column and name
-[[:city, 2], [:state, 3], [:latlon, 11]].each do |val|
-  # val[0] -> :city
-  # val[1] -> 2
-  importer.column val[0] do |col|
-    col.colref val[1]
-    col.process do |val|
-      val.strip
+  # these are the columns for which we only need to specify column and name
+  [[:city, 2], [:state, 3], [:latlon, 11]].each do |val|
+    # val[0] -> :city
+    # val[1] -> 2
+    column val[0] do |col|
+      col.colref val[1]
+      col.process do |val|
+        val.strip
+      end
     end
   end
-end
 
-# the population column requires more work
-importer.column :population do |col|
-  col.colref 4
+  # the population column requires more work
+  column :population do |col|
+    col.colref 4
 
-  # make "3,000" into 3000 (int)
-  col.process do |value|
-    value.gsub(",", "").to_i
+    # make "3,000" into 3000 (int)
+    col.process do |value|
+      value.gsub(",", "").to_i
+    end
+
+    col.check do |value|
+      value > 0
+    end
+
   end
-
-  col.check do |value|
-    value > 0
-  end
-
 end
 
 cities = []
+importer = Importer.new
 
 importer.mapping do |row|
   # remove all additional information stored in each cell
