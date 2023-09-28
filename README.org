@@ -47,6 +47,7 @@ Or install it yourself as:
   $ gem install dreader
 #+END_EXAMPLE
 
+
 * Usage
 
 ** Quick start
@@ -62,57 +63,61 @@ Print name and age of people from the following data:
 #+BEGIN_EXAMPLE ruby
   require 'dreader'
 
-  i = Dreader::Engine.new
-  i.options do
-    # we start reading from row 2
-    first_row 2
-  end
+  class Reader < Dreader::Engine
+    options do
+      # we start reading from row 2
+      first_row 2
+    end
 
-  i.column :name do
-    doc "column A contains :name, a string; doc is optional"
-    colref 'A'
-  end
+    column :name do
+      doc "column A contains :name, a string; doc is optional"
+      colref 'A'
+    end
 
-  # column B contains :birthdate, a date. We can use a Hash and omit colref
-  i.column({ birthdate: 'B' }) do
-    process do |c|
-      Date.parse(c)
+    # column B contains :birthdate, a date. We can use a Hash and omit
+    # colref
+    column({ birthdate: 'B' }) do
+      process do |c|
+        Date.parse(c)
+      end
+    end
+
+    # add as many example lines as you want to show examples of good
+    # records these example lines are added to the template generated with
+    # generate_template
+    example { name: "John", birthday: "27/03/2020" }
+
+    # for each line, :age is computed from :birthdate
+    virtual_column :age do
+      process do |row|
+        birthdate = row[:birthdate][:value]
+        birthday = Date.new(Date.today.year, birthdate.month, birthdate.day)
+        today = Date.today
+        [0, today.year - birthdate.year - (birthday < today ? 1 : 0)].max
+      end
+    end
+
+    # this is how we process each line of the input file
+    mapping do |row|
+      r = Dreader::Util.simplify(row)
+      puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
     end
   end
 
-  # add as many example lines as you want to show examples of good records
-  # these example lines are added to the template generated with
-  # generate_template
-  i.example { name: "John", birthday: "27/03/2020" }
-
-  # for each line, :age is computed from :birthdate
-  i.virtual_column :age do
-    process do |row|
-      birthdate = row[:birthdate][:value]
-      birthday = Date.new(Date.today.year, birthdate.month, birthdate.day)
-      today = Date.today
-      [0, today.year - birthdate.year - (birthday < today ? 1 : 0)].max
-    end
-  end
-
-  # this is how we process each line of the input file
-  i.mapping do |row|
-    r = Dreader::Util.simplify(row)
-    puts "#{r[:name]} is #{r[:age]} years old (born on #{r[:birthdate]})"
-  end
+  reader = Reader.new
 
   # read the file
-  i.read filename: "Birthdays.ods"
+  reader.read filename: "Birthdays.ods"
   # compute the virtual columns
-  i.virtual_columns
+  reader.virtual_columns
   # run the mapping declaration
-  i.process
+  reader.process
 
   #
   # Here we can do further processing on the data
   #
   File.open("ages.txt", "w") do |file|
-    i.table.each do |row|
+    reader.table.each do |row|
       unless row[:row_errors].any?
         file.puts "#{row[:name][:value]} #{row[:age][:value]}"
       end
@@ -144,19 +149,21 @@ Each step is described in more details in the following sections.
 
 *** Declare which is the input file and where we can find data
 
-Require =dreader= and declare an instance of the =Dreader::Engine=
-class:
+Require =dreader= and declare a class which inherits from =Dreader::Engine=:
+
 
 #+BEGIN_EXAMPLE ruby
   require 'dreader'
 
-  i = Dreader::Engine.new
+  class Reader < Dreader::Engine
+  [...]
+  end
 #+END_EXAMPLE
 
-Specify parsing option, using the following syntax:
+In the class specify parsing option, using the following syntax:
 
 #+BEGIN_EXAMPLE ruby
-  i.options do
+  options do
     filename 'example.ods'
 
     sheet 'Sheet 1'
@@ -202,8 +209,8 @@ same specification has to be used for different files.
 
 *** Declare the content of columns and how to parse them
 
-Declare the columns you want to read by assigning them a name and a
-column reference.
+Declare the columns you want to read by assigning them a name and a column
+reference.
 
 There are two notations:
 
@@ -299,7 +306,7 @@ we could use the following declaration to specify the data to read:
 #+BEGIN_EXAMPLE ruby
   # we want to access column 1 using :name (1 and A are equivalent)
   # :name should be non nil and of length greater than 0
-  i.column :name do
+  column :name do
     colref 1
     check do |x|
       x and x.length > 0
@@ -307,7 +314,7 @@ we could use the following declaration to specify the data to read:
   end
 
   # we want to access column 2 (Date of birth) using :birthdate
-  i.column :birthdate do
+  column :birthdate do
     colref 2
     
     # make sure the column is transformed into a Date
@@ -338,37 +345,37 @@ we could use the following declaration to specify the data to read:
 #+END_NOTES
 
 If there are different columns that have to be read and processed in the same
-way, =bulk_declare= (or, equivalently =columns= --- notice the plural form)
-allows for a more compact representation:
+way, =columns= (notice the plural form) allows for a more compact
+representation:
 
 #+BEGIN_EXAMPLE ruby
-  i.bulk_declare { a: 'A', b: 'B' }
+  columns { a: 'A', b: 'B' }
 #+END_EXAMPLE
 
 is equivalent to:
 
 #+BEGIN_EXAMPLE ruby
-  i.column :a do
+  column :a do
     colref 'A'
   end
 
-  i.column :b do
+  column :b do
     colref 'B'
   end
 #+END_EXAMPLE
 
-=bulk_declare= accepts a code block, which can be used to add
-=process= and =check= declarations:
+=columns= accepts a code block, which can be used to add =process= and =check=
+declarations:
 
 #+BEGIN_EXAMPLE ruby
-  i.bulk_declare({ a: 'A', b: 'B' }) do
+  columns({ a: 'A', b: 'B' }) do
     process do |cell|
       ...
     end
   end
 #+END_EXAMPLE
 
-See [[file:examples/wikipedia_us_cities/us_cities_bulk_declare.rb][us_cities_bulk_declare.rb]] for an example of =bulk_declare=.
+See [[file:examples/wikipedia_us_cities/us_cities_bulk_declare.rb][us_cities_bulk_declare.rb]] for an example of =columns=.
 
 #+BEGIN_NOTES
   If you use code blocks, don't forget to put in parentheses the
@@ -393,7 +400,7 @@ The following declaration adds an =age= column to each row of the data
 read from the previous example:
 
 #+BEGIN_EXAMPLE ruby
-  i.virtual_column :age do
+  virtual_column :age do
     process do |row|
       # the function `compute_birthday` has to be defined
       compute_birthday(row[:birthdate])
@@ -415,7 +422,7 @@ For instance the following code gets the value of column =:name=, the
 value of column =:age= and prints them to standard output
 
 #+BEGIN_EXAMPLE ruby
-  i.mapping do |row|
+  mapping do |row|
     puts "#{row[:name][:value]} is #{row[:age][:value]} years old"
   end
 #+END_EXAMPLE
@@ -433,7 +440,9 @@ code after the =process= directive.
 
 A typical scenario works as follows:
 
-1. Use =read= or =load= (synonyms), to read all data.
+1. Instantiate the class: ~i = Reader.new~
+
+1. Use =i.read= or =i.load= (synonyms), to read all data.
 
 #+BEGIN_EXAMPLE ruby
   i.read
@@ -486,7 +495,7 @@ Dreader collects errors in three specific ways:
 The following, for instance checks that name or surname have a valid value:
 
 #+begin_example ruby
-i.virtual_column :global_check do
+virtual_column :global_check do
   doc "Name or Surname must exist"
   check :name_or_surname_must_be_defined do |row|
     row[:name] || row[:surname]
@@ -498,7 +507,7 @@ If you prefer, you can also define a virtual column that contains the value of
 the check:
 
 #+begin_example ruby
-i.virtual_column :name_or_surname_exist do
+virtual_column :name_or_surname_exist do
   doc "Name or Surname must exist"
   process do |row|
     row[:name] || row[:surname]
@@ -510,7 +519,7 @@ You can then act in the mapping directive according to value returned by the
 virtual column:
 
 #+begin_example ruby
-i.mapping do |row|
+mapping do |row|
   unless row[:global_check][:value] == false
   [...]
 end
@@ -554,7 +563,7 @@ specification.
 The template is generated by the following call:
 
 #+begin_example ruby
-i.generate_template template_filename: "template.xlsx"
+generate_template template_filename: "template.xlsx"
 #+end_example
 
 (The =template_filename= directive can also be specified in the =options=
@@ -705,6 +714,7 @@ to create [[http://api.rubyonrails.org/classes/ActiveModel/Model.html][ActiveMod
   {name: "John", surname: "Doe", address_attributes: {address: "Unknonw", city: "NY"}}
 #+END_EXAMPLE
 
+
 * Debugging your specification
 
 The =debug= function prints the current configuration, reads some
@@ -738,9 +748,10 @@ environment):
   end
 #+end_example
 
+
 * Changelog
 
-See [[[#changelog][Changelog]]].
+See [[file:CHANGELOG.ORG][CHANGELOG]].
 
 * Known Limitations
 

@@ -1,0 +1,45 @@
+#+TITLE: Changelog
+
+* Version 1.0.0
+** Changes the DSL to allow declaration in a class
+
+   The preferred way of using Dreader is by declaring options, column,
+     ..., in a class and then instantiate the class and do the work
+
+   See the README for more details.
+
+** The bulk_declare method has been removed.  Use ~columns~ instead
+
+* Version 0.6.2
+** Adds row_errors and row_numbers in the hash of a row  
+** Support ~{ a: 'A' }~ notation also in column
+** Now uses a logger and allows to specify logger and logger_level outside the class
+
+   If you pass the read a =logger:= and/or a =logger_level:=, dreader
+   will now honor them and log to the logger you specified, rather
+   than to standard output
+
+* Version 0.5.0
+** Fixes issues with Gem declaration
+
+* Version 0.4.2
+** Better error messages for process and check functions
+   dreader now captures exceptions raised by process and check and
+   prints and error message to stdout if an error is found.
+   the exception is then propagated in the standard way.
+** New method bulk_declare
+   bulk_declare allow to easily declare columns which don't need a
+   specific treatment
+** Read will now complains if the argument passed is not a hash
+** Virtualcols is now accessible (attr_reader)
+** Fixed a bug with slice
+
+* Version 0.4.1
+** Fixed an issue with ~read~: it always required a hash as input
+** Changed syntax of ~debug~, which now accepts a hash as argument
+   This makes its syntax similar to ~read~.
+** Improved output of ~debug~
+   By default ~debug~ now prints the output of ~process~ and ~check~.
+   You can disable this feature by passing ~process: false~ and/or ~check:
+   false~ to the ~debug~.  Notice that ~check~ implies ~process~.
+

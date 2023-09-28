@@ -11,36 +11,46 @@ module Dreader
   # This is where the real stuff begins
   #
   class Engine
-    # readable for debugging purposes
+    # TODO: make the writer into private methods (need to be accessed only
+    # in the initializer) and demote to attr_reader
+    
     # the options we passed
-    attr_reader :options
+    attr_accessor :options
     # the specification of the columns to process
-    attr_reader :colspec
+    attr_accessor :colspec
     # some example lines
-    attr_reader :examples
+    attr_accessor :examples
     # the specification of the virtual columns
-    attr_reader :virtualcols
+    attr_accessor :virtualcols
+    # the mapping rules
+    attr_accessor :mapping
+    
     # the data we read
     attr_reader :table
 
-    def initialize
-      @options = {}
-      @colspec = []
-      @examples = []
-      @virtualcols = []
+    # variables declared in the class which need to be propagated in
+    # the instance
+    INSTANTIATE = %i[options colspec examples virtualcols]
 
+    def initialize
       @logger = Logger.new($stdout)
       @logger.level = Logger::WARN
+
+      # populate the instance with the variables defined in the class
+      @options = defined?(@@options) ? @@options : {}
+      @colspec = defined?(@@colspec) ? @@colspec : []
+      @examples = defined?(@@examples) ? @@examples : []
+      @virtualcols = defined?(@@virtualcols) ? @@virtualcols : []
     end
 
     # define a DSL for options
     # any string is processed as an option and it ends up in the
     # @options hash
-    def options(&block)
+    def self.options(&block)
       options = Options.new
       options.instance_eval(&block)
 
-      @options = options.to_hash
+      @@options = options.to_hash
     end
 
     # define a DSL for column specification
@@ -48,14 +58,18 @@ module Dreader
     # - `block` contains two declarations, `process` and `check`, which are
     #   used, respectively, to make a cell into the desired data and to check
     #   whether the desired data is ok
-    def column(name, &block)
+    def self.column(name, &block)
       column = Column.new
       column.instance_eval(&block)
 
+      @@colspec ||= []
+
       if name.instance_of?(Hash)
-        @colspec << column.to_hash.merge({ name: name.keys.first, colref: name.values.first })
+        @@colspec << column.to_hash.merge(
+          { name: name.keys.first, colref: name.values.first }
+        )
       else
-        @colspec << column.to_hash.merge({ name: name })
+        @@colspec << column.to_hash.merge({ name: name })
       end
     end
 
@@ -92,20 +106,20 @@ module Dreader
     #     cell.strip
     #   end
     # end
-    def bulk_declare(hash, &block)
+    def self.columns(hash, &block)
       hash.each_key do |key|
         column = Column.new
         column.colref hash[key]
         column.instance_eval(&block) if block
 
-        @colspec << column.to_hash.merge({ name: key })
+        @@colspec ||= []
+        @@colspec << column.to_hash.merge({ name: key })
       end
     end
 
-    alias columns bulk_declare
-
-    def example(hash)
-      @examples << hash
+    def self.example(hash)
+      @@examples ||= []
+      @@examples << hash
     end
 
     # virtual columns define derived attributes
@@ -114,11 +128,12 @@ module Dreader
     #
     # virtual colum declarations are executed in the order in which
     # they are defined
-    def virtual_column(name, &block)
+    def self.virtual_column(name, &block)
       column = Column.new
       column.instance_eval &block
 
-      @virtualcols << column.to_hash.merge({ name: name })
+      @@virtualcols ||= []
+      @@virtualcols << column.to_hash.merge({ name: name })
     end
 
     # define what we do with each line we read
@@ -126,8 +141,8 @@ module Dreader
     #   `row` is a hash in which each spreadsheet cell is accessible under
     #   the column names. Each cell has the following values:
     #   :value, :error, :row_number, :col_number
-    def mapping(&block)
-      @mapping = block
+    def self.mapping(&block)
+      @@mapping = block
     end
 
     # read a file and store it internally
@@ -142,7 +157,7 @@ module Dreader
     def read(args = {})
       if !args.instance_of?(Hash)
         @logger.error "#{__callee__}: this function takes a Hash as input"
-        exit
+        raise Exception
       end
 
       options = (@options || {}).merge(args)
@@ -188,7 +203,12 @@ module Dreader
           cell = sheet.cell(row_number, colref)
           colname = colspec[:name]
 
-          r[colname] = { row: row_number, col: colspec[:colref], value: cell, error: false }
+          r[colname] = {
+            row: row_number,
+            col: colspec[:colref],
+            value: cell,
+            error: false
+          }
           @logger.debug "#{__callee__} [ROW DECL] Processing row: #{row_number}, col: #{colref}"
 
           # check raw data
@@ -205,7 +225,8 @@ module Dreader
             raise e
           end
 
-          # check data after process - notice that now r contains the value processed by process
+          # check data after process - notice that now r contains the value
+          # processed by process
           check_data(colspec[:checks], r, colname)
         end
 
@@ -217,8 +238,8 @@ module Dreader
 
     alias load read
 
-    # show to stdout the first `n` records we read from the file given the current
-    # configuration
+    # show to stdout the first `n` records we read from the file given the
+    # current configuration
     def debug(args = {})
       read(args.merge({ debug: true }))
     end
@@ -287,7 +308,7 @@ module Dreader
     #
     # headers validation functions
     #
-    def correct_headers(hash = {})
+    def correct_headers?(hash = {})
       output = compare_headers
       output.values.map { |x| x[:correct] }.all?(true)
     end
@@ -319,7 +340,7 @@ module Dreader
     # first row is a header, determined by colspec
     # second row includes the documentation string, to document values in
     # the columns
-    def generate_template(hash = {})
+    def template(hash = {})
       options = @options.merge(hash)
       filename = options[:template_filename]
 
@@ -390,22 +411,27 @@ module Dreader
       value - 1
     end
 
-
-    # performs check on data (this is the same code for check_raw and check)
+    # performs check on data (this is the same code for check_raw and
+    # check)
+    #
     # @params
-    # - check_spec :: the set of checks to perform (an array of hashes in the
-    #   form error_message: lambda
+    # - check_spec :: the set of checks to perform (an array of hashes
+    #   in the form error_message: lambda
+    #
     # - hash :: either the hash of a column or the hash of a row
-    # - colname :: the name of the column we are checking (if we check a column)
-    #              or the column we are computing (virtual columns)
-    # - full_row :: if true, pass the full row to check rather than the value
-    #               of a column
+    #
+    # - colname :: the name of the column we are checking (if we check
+    #              a column) or the column we are computing (virtual
+    #              columns)
+    #
+    # - full_row :: if true, pass the full row to check rather than
+    #               the value of a column
     #              
     # - debug :: a boolean
     def check_data(check_spec, hash, colname, full_row: false)
       check_spec.each do |error_message, check_function|
-        # here we extract values by distinguishing whether the hash is that of column
-        # or that of a row
+        # here we extract values by distinguishing whether the hash is that of
+        # column or that of a row
         if full_row
           value = hash
           row = hash[:row_number]
@@ -445,4 +471,3 @@ module Dreader
     end
   end
 end
-
