@@ -7,7 +7,7 @@ Gem::Specification.new do |spec|
   spec.name          = "dreader"
   spec.version       = Dreader::VERSION
   spec.authors       = ["Adolfo Villafiorita"]
-  spec.email         = ["adolfo.villafiorita@ict4g.net"]
+  spec.email         = ["adolfo@shair.tech"]
 
   spec.summary       = %q{Process and import data from cvs and spreadsheets}
   spec.description   = %q{Use this gem to specify the structure of some tabular data
@@ -19,7 +19,7 @@ Rails application, but the gem can used in any Ruby application.
 
 The gem should be relatively easy to use, despite its name. (Dread
 stands for *d*ata *r*eader)}
-  spec.homepage      = "https://ict4g.net/gitea/adolfo/dreader"
+  spec.homepage      = "https://redmine.shair.tech/projects/dreader"
   spec.license       = "MIT"
 
   spec.files         = `git ls-files -z`.split("\x0").reject do |f|
