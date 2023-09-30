@@ -19,20 +19,35 @@ module Dreader
       end.to_h
     end
 
-    # given a hash returned by Engine, keep the "kept" keys in the top
-    # of the hierarchy and move the "moved_key" below the
-    # "subordinate_key"
+    # Given a "simplified" hash restructure it according to the second
+    # argument.
+    #
+    # Use it for generating hashes with nested attributes, which
+    # follows Rails conventions.
+    #
+    # @params:
+    # - hash the hash to restructure
+    # - args splat arguments which specify how to (re)structure the
+    #   values in Hash.  Each element is either a symbol or a Hash
     #
     # Example
     #
-    # hash = { name: "A", surname: "B", address: "via XX Settembre", city: "Genoa" }
-    # restructure hash, [:name, :surname], :address_attributes, [:address, :city]
-    # {name: "A", surname: "B", address_attributes: {address: "via XX Settembre", city: "Genoa"}}
+    # hash = { name: "A", surname: "B", address: "via Piave", city: "Genoa" }
     #
-    def self.restructure(hash, kept, subordinate_key, moved_keys)
-      head = hash.slice kept
-      subordinate = prepend subordinate_key, hash.slice(moved_keys)
-      head.merge subordinate
+    # restructure(hash, :name, :surname)
+    # { name: "A", surname: "B" }
+    #
+    # restructure(hash, :name, address_attributes: [:address, :city])
+    # {name: "A", address_attributes: { address: "via Piave", city: "Genoa" }
+    #
+    def self.restructure(hash, *new_structure)
+      new_structure.to_h do |value|
+        if value.instance_of?(Hash)
+          [value.keys.first, self.restructure(hash, *value.values.first)]
+        else
+          [value, hash[value]]
+        end
+      end
     end
 
     # an alias for Hash.slice
