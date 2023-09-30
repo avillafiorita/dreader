@@ -2,11 +2,50 @@
 
 
 * Version 1.1.0
-** Renames process to mapping
-** Adds options to read, compute virtual columns and perform the mapping in a single pass
+** Fixes an issue with visibility of variables
+
+   Version 1.1.0 makes Engine a module and requires to use extend
+
+   This allows to isolate declarations in different variables.
+
+   
+** Renames process to mappings
+
+** Renames the variables in a more consistent way
+
+   #+begin_example ruby
+    attr_accessor :declared_options
+    # the specification of the columns to process
+    attr_accessor :declared_columns
+    # some example lines
+    attr_accessor :declared_examples
+    # the specification of the virtual columns
+    attr_accessor :declared_virtual_columns
+    # the mapping rules
+    attr_accessor :declared_mapping
+   #+end_example
+
+** Declares =data= as a synonym of =table=
+** Adds options to do everything in one pass
+
+   By passing the options
+
+   - =virtual=
+   - =mapping=
+
+   to =read= you can read and process the data in one step.
+
+   See the README for more details.
+   
 ** Revises the logging messages
 ** Refactor some code to make it more readable
-** Refactors restructure to make it more flexible
+** Refactors the restructure function to make it more flexible
+
+   Now refactor takes as input symbols and hashes and reshapes
+   according to the specification.
+
+   See the README for an example.
+   
 
 * Version 1.0.0
 ** Changes the DSL to allow declaration in a class

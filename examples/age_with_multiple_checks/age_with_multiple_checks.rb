@@ -1,6 +1,8 @@
 require 'dreader'
 
-class Reader < Dreader::Engine
+class Reader
+  extend  Dreader::Engine
+
   options { first_row 2; debug true }
 
   #
@@ -54,9 +56,9 @@ class Reader < Dreader::Engine
   end
 end
 
-i = Reader.new
+i = Reader
 
 i.read filename: "Birthdays.ods"
 i.virtual_columns
-i.process
+i.mappings
 

@@ -63,7 +63,9 @@ Print name and age of people from the following data:
 #+BEGIN_EXAMPLE ruby
   require 'dreader'
 
-  class Reader < Dreader::Engine
+  class Reader
+    extend Dreader::Engine
+
     options do
       # we start reading from row 2
       first_row 2
@@ -104,14 +106,14 @@ Print name and age of people from the following data:
     end
   end
 
-  reader = Reader.new
+  reader = Reader
 
   # read the file
   reader.read filename: "Birthdays.ods"
   # compute the virtual columns
   reader.virtual_columns
   # run the mapping declaration
-  reader.process
+  reader.mappings
 
   #
   # Here we can do further processing on the data
@@ -130,33 +132,36 @@ Print name and age of people from the following data:
 To write an import function with Dreader:
 
 - Declare which is the input file and where we can find data (Sheet
-  and first row)
-- Declare the content of columns and how to check raw data, parse data,
+  and first row) (This can also be specified in each call.)
+- Declare the content of columns and, then, how to check raw data, parse data,
   and check parsed data
 - Add virtual columns, that is, columns computed from other values
   in the row
-- Specify how to process data each line. This is where you do the actual work
+- Specify how to map line. This is where you do the actual work
   (for instance, if you process a file line by line) or put together data for
   processing after the file has been fully read --- see the next step.
 
-Dreader has now collected and shaped the data according to your instructions
-and collected errors in the process.  We are now ready to do the actual
-processing:
+Dreader now knows ho to collect, shape, and tranform (map) data according to
+your instructions.  We are now ready to do the actual work.  This consists of
+the following steps, various of which can be performed together:
 
-- Do the processing
+- Read the file
+- Do the parsing/transformations
+- Compute the virtual columns
+- Do the mappings
 
 Each step is described in more details in the following sections.
 
 *** Declare which is the input file and where we can find data
 
-Require =dreader= and declare a class which inherits from =Dreader::Engine=:
-
+Require =dreader= and declare a class which extends =Dreader::Engine=:
 
 #+BEGIN_EXAMPLE ruby
   require 'dreader'
 
-  class Reader < Dreader::Engine
-  [...]
+  class Reader
+    extend Dreader::Engine
+    [...]
   end
 #+END_EXAMPLE
 
@@ -192,19 +197,20 @@ where:
   contain "garbage" after the records.
 - (optional) =sheet= is the sheet name or number to read from. If not
   specified, the first (default) sheet is used
+- (optional) =debug= specifies that we are debugging
+- (optional) =logger= specifies the logger
+- (optional) =logger_level= specifies the logger level
 
-#+BEGIN_NOTES
 You can override some of the defaults by passing a hash as argument to
 the =read= function. For instance:
 
 #+BEGIN_EXAMPLE ruby
-  i.read filename: another_filepath
+  Reader.read filename: another_filepath
 #+END_EXAMPLE
 
 will read data from =another_filepath=, rather than from the filename
 specified in the options. This might be useful, for instance, if the
 same specification has to be used for different files.
-#+END_NOTES
 
 
 *** Declare the content of columns and how to parse them
@@ -216,12 +222,12 @@ There are two notations:
 
 #+BEGIN_EXAMPLE ruby
   # First notation, colref is put in the block
-  i.column :name do
+  column :name do
     colref 'A'
   end
 
   # Second notation, a hash is passed in the name
-  i.column({ name: 'A' }) do
+  column({ name: 'A' }) do
   end
 #+END_EXAMPLE
 
@@ -242,7 +248,7 @@ The =column= declaration can contain Ruby blocks:
   =process= is valid.  *Check must return true if there are no errors.*
 
 #+begin_example
-  i.column({ name: 'A' }) do
+  column({ name: 'A' }) do
     check_raw do |cell|
       !cell.nil?
     end
@@ -256,7 +262,7 @@ The =column= declaration can contain Ruby blocks:
 #+end_quote
 
 #+begin_example
-  i.column({ name: 'A' }) do
+  column({ name: 'A' }) do
     check_raw :must_be_non_nil do |cell|
       !cell.nil?
     end
@@ -278,7 +284,7 @@ The =column= declaration can contain Ruby blocks:
 #+end_quote
 
 #+begin_example
-  i.column({ name: 'A' }) do
+  column({ name: 'A' }) do
     check_raw do |cell|
       # Here cell is like in the input file
     end
@@ -435,17 +441,20 @@ key.
 *** Process data
 
 If =mapping= does not work for your data processing activities (e.g., you need
-to make elaborations on data which span different rows), you can add your own
-code after the =process= directive.
+to make elaborations on data which span different rows), you can add your perform
+your elaborations on the data transformed by =mappings=.
 
 A typical scenario works as follows:
 
-1. Instantiate the class: ~i = Reader.new~
-
-1. Use =i.read= or =i.load= (synonyms), to read all data.
+1. Reference the class =i = Reader= and use =i.read= or =i.load=
+   (synonyms), to read all data.  
 
 #+BEGIN_EXAMPLE ruby
+  i = Reader
   i.read
+  
+  # alternatively
+  Reader.read
 #+END_EXAMPLE
 
 2. Use =errors= to see whether any of the check functions failed:
@@ -465,20 +474,38 @@ A typical scenario works as follows:
 
 (Optionally: check again for errors.)
 
-4. Use the =process= function to execute the =mapping=
-directive on each line read from the file.
+4. Use the =mappings= function to execute the =mapping= directive on each line
+   read from the file.
 
 #+BEGIN_EXAMPLE ruby
-  i.process
+  i.mappings
 #+END_EXAMPLE
 
 (Optionally: check again for errors.)
 
-5. Add your own code to process data. Use the =table= function to access data.
+5. Add your own code to process the data returned after =mappings=, which you
+   can access with =i.table= or =i.data= (synonyms).
 
-Look in the examples directory for further details and a couple of
-working examples.
+Look in the examples directory for further details and a couple of working
+examples.
 
+*** Improving performances
+
+While debugging your specification executing =read=, =virtual_columns=, and
+=mappings= in distinct steps is a good idea.  When you go in production, you
+might want to reduce the number of passes you perform on the data.
+
+You can pass the option =virtual: true= to =read= to compute virtual
+columns while you are reading data.
+
+You can pass the option =mapping: true= to =read= to compute virtual
+columns and perform the mapping while you are reading data.  Notice that:
+
+- =mapping= implies =virtual=, that is, if you pass =mapping: true= the read
+  function will also compute virtual columns
+- =mapping= alters the content of =@table= and **subsequent calls to
+  =virtual_column= and =mapping= will fail.** You have reset by invoking
+  =read= again.
 
 *** Managing Errors
 
@@ -529,22 +556,23 @@ end
 
 You can check for errors in two different ways:
 
-The first is in the =mapping= directive, where can check whether some checks for
-the =row= failed, by:
+The first is in the =mapping= directive, where can check whether some checks
+for the =row= failed, by:
 
 1. checking from the =:error= boolean key associated to each column, that is:
 
    =row[<column_name>][:error]=
 
-2. looking at the value of the =:row_errors= key, which contains all error messages
-   generated for the row:
+2. looking at the value of the =:row_errors= key, which contains all error
+   messages generated for the row:
 
    =row[:row_errors]=
 
-3. After the processing, by using the method =errors=, which lists all the errors.
+3. After the processing, by using the method =errors=, which lists all the
+   errors.
 
-The utility function =Dreader::Util.errors= takes as input the errors generated by
-Dreader and extract those of a specific row and, optionally column:
+The utility function =Dreader::Util.errors= takes as input the errors generated
+by Dreader and extract those of a specific row and, optionally column:
 
 #+begin_example ruby
   # get all the errors at line 2
@@ -644,39 +672,39 @@ Thus, for instance, given the example above returns:
 
 * Simplifying the hash with the data read
 
-The =Dreader::Util= class provides some functions to simplify the
-hashes built by =dreader=.  This is useful to simplify the code you
-write and to genereate hashes you can pass, for instance, to
-ActiveRecord creators.
+The =Dreader::Util= class provides some functions to simplify the hashes built
+by =dreader=.  This is useful to simplify the code you write and to genereate
+hashes you can pass, for instance, to ActiveRecord creators.
 
 ** Simplify removes everything but the values
 
-=Dreader::Util.simplify hash= removes all information but the value
-and making the value accessible directly from the name of the column.
+=Dreader::Util.simplify(hash)= removes all information but the value and makes
+the value accessible directly from the name of the column.
 
 #+BEGIN_EXAMPLE ruby
   i.table[0]
-  { name: { value: "John", row_number: 1, col_number: 1, errors: nil },
-    age:  { value: 30, row_number: 1, col_number: 2, errors: nil } }
+  {
+    name: { value: "John", row_number: 1, col_number: 1, errors: nil },
+    age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
+  }
 
   Dreader::Util.simplify i.table[0]
   { name: "John", age: 30 }
 #+END_EXAMPLE
 
-*As an additional bonus, it removes the keys =row_number= and =row_errors=,
-which are not part of the data read, in the first place.*
-
 ** Slice and Clean select columns
 
-=Dreader::Util.slice hash, keys= and =Dreader::Util.clean hash, keys=,
-where =keys= is an arrays of keys, are respectively used to select or
-remove some keys from the hash returned by Dreader.  (Notice that the
-Ruby Hash class already provides similar methods.)
+=Dreader::Util.slice(hash, keys)= and =Dreader::Util.clean(hash, keys)=, where
+=keys= is an arrays of keys, are respectively used to select or remove some
+keys from the hash returned by Dreader.  (Notice that the Ruby Hash class
+already provides similar methods.)
 
 #+BEGIN_EXAMPLE ruby
   i.table[0]
-  { name: { value: "John", row_number: 1, col_number: 1, errors: nil },
-    age:  { value: 30, row_number: 1, col_number: 2, errors: nil }}
+  {
+    name: { value: "John", row_number: 1, col_number: 1, errors: nil },
+    age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
+  }
 
   Dreader::Util.slice i.table[0], :name
   { name: { value: "John", row_number: 1, col_number: 1, errors: nil}
@@ -685,8 +713,8 @@ Ruby Hash class already provides similar methods.)
   { age:  { value: 30, row_number: 1, col_number: 2, errors: nil }
 #+END_EXAMPLE
 
-The methods =slice= and =clean= are more useful when used in
-conjuction with =simplify=:
+The methods =slice= and =clean= are more useful when used in conjuction with
+=simplify=:
 
 #+BEGIN_EXAMPLE ruby
   hash = Dreader::Util.simplify i.table[0]
@@ -704,21 +732,23 @@ create an =ActiveRecord= object.
 
 ** Better Integration with ActiveRecord
 
-Finally, the =Dreader::Util.restructure= method helps building hashes
-to create [[http://api.rubyonrails.org/classes/ActiveModel/Model.html][ActiveModel]] objects with nested attributes:
+Finally, the =Dreader::Util.restructure= method helps building hashes to create
+[[http://api.rubyonrails.org/classes/ActiveModel/Model.html][ActiveModel]] objects with nested attributes.
+
+**The starting point is a simplified row.**
 
 #+BEGIN_EXAMPLE ruby
-  hash = {name: "John", surname: "Doe", address: "Unknown", city: "NY" }
+  hash = { name: "John", surname: "Doe", address: "Unknown", city: "NY"  }
      
-  Dreader::Util.restructure hash, [:name, :surname], :address_attributes, [:address, :city]
-  {name: "John", surname: "Doe", address_attributes: {address: "Unknonw", city: "NY"}}
+  Dreader::Util.restructure hash, [:name, :surname, :address_attributes, [:address, :city]]
+  { name: "John", surname: "Doe", address_attributes: { address: "Unknown", city: "NY" } }
 #+END_EXAMPLE
 
 
 * Debugging your specification
 
-The =debug= function prints the current configuration, reads some
-records from the input file(s), and shows the records read:
+The =debug= function prints the current configuration, reads some records from
+the input file(s), and shows the records read:
 
 #+BEGIN_EXAMPLE ruby
   i.debug
@@ -735,8 +765,8 @@ read:
   i.debug process: false, check: false
 #+END_EXAMPLE
 
-Notice that =check= implies =process=, since =check= is invoked on the
-output of the =process= directive.`
+Notice that =check= implies =process=, since =check= is invoked on the output
+of the =process= directive.`
 
 If you prefer, in alternative to =debug= you can also use configuration
 variables (but then you need to change the configuration according to the
@@ -759,9 +789,6 @@ At the moment:
 
 - it is not possible to specify column references using header names
   (like Roo does).
-- it is not possible to pass options to the file readers. As a
-  consequence tab-separated files must have the =.tsv= extension or
-  they will not be parsed correctly
 - some more testing wouldn't hurt.
 
 * Known Bugs

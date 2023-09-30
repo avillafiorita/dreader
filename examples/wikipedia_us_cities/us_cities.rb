@@ -13,7 +13,9 @@ class City
   end
 end
 
-class Importer < Dreader::Engine
+class Importer
+  extend Dreader::Engine
+
   # read from us_cities.tsv, lines from 2 to 10 (included)
   options do
     filename "us_cities.tsv"
@@ -50,7 +52,7 @@ class Importer < Dreader::Engine
 end
 
 cities = []
-importer = Importer.new
+importer = Importer
 
 importer.mapping do |row|
   # remove all additional information stored in each cell
@@ -81,7 +83,7 @@ importer.debug process: false, check: false
 # load and process
 importer.load
 cities = []
-importer.process
+importer.mappings
 
 # output everything to see whether it works
 puts "First ten cities in the US (source Wikipedia)"

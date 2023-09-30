@@ -10,44 +10,29 @@ module Dreader
   #
   # This is where the real stuff begins
   #
-  class Engine
-    # TODO: make the writer into private methods (need to be accessed only
-    # in the initializer) and demote to attr_reader
-    
+  module Engine
     # the options we passed
-    attr_accessor :options
+    attr_accessor :declared_options
     # the specification of the columns to process
-    attr_accessor :colspec
+    attr_accessor :declared_columns
     # some example lines
-    attr_accessor :examples
+    attr_accessor :declared_examples
     # the specification of the virtual columns
-    attr_accessor :virtualcols
+    attr_accessor :declared_virtual_columns
     # the mapping rules
-    attr_accessor :mapspecs
+    attr_accessor :declared_mapping
     
     # the data we read
     attr_reader :table
 
-    def initialize
-      @logger = Logger.new($stdout)
-      @logger.level = Logger::WARN
-
-      # populate the instance with the variables defined in the class
-      @options = defined?(@@options) ? @@options : {}
-      @colspec = defined?(@@colspec) ? @@colspec : []
-      @mapspecs = defined?(@@mapspecs) ? @@mapspecs : nil
-      @examples = defined?(@@examples) ? @@examples : []
-      @virtualcols = defined?(@@virtualcols) ? @@virtualcols : []
-    end
-
     # define a DSL for options
     # any string is processed as an option and it ends up in the
     # @options hash
-    def self.options(&block)
+    def options(&block)
       options = Options.new
       options.instance_eval(&block)
 
-      @@options = options.to_hash
+      @declared_options = options.to_hash
     end
 
     # define a DSL for column specification
@@ -55,18 +40,18 @@ module Dreader
     # - `block` contains two declarations, `process` and `check`, which are
     #   used, respectively, to make a cell into the desired data and to check
     #   whether the desired data is ok
-    def self.column(name, &block)
+    def column(name, &block)
       column = Column.new
       column.instance_eval(&block)
 
-      @@colspec ||= []
+      @declared_columns ||= []
 
       if name.instance_of?(Hash)
-        @@colspec << column.to_hash.merge(
+        @declared_columns << column.to_hash.merge(
           { name: name.keys.first, colref: name.values.first }
         )
       else
-        @@colspec << column.to_hash.merge({ name: name })
+        @declared_columns << column.to_hash.merge({ name: name })
       end
     end
 
@@ -103,20 +88,20 @@ module Dreader
     #     cell.strip
     #   end
     # end
-    def self.columns(hash, &block)
+    def columns(hash, &block)
       hash.each_key do |key|
         column = Column.new
         column.colref hash[key]
         column.instance_eval(&block) if block
 
-        @@colspec ||= []
-        @@colspec << column.to_hash.merge({ name: key })
+        @declared_columns ||= []
+        @declared_columns << column.to_hash.merge({ name: key })
       end
     end
 
-    def self.example(hash)
-      @@examples ||= []
-      @@examples << hash
+    def example(hash)
+      @declared_examples ||= []
+      @declared_examples << hash
     end
 
     # virtual columns define derived attributes
@@ -125,12 +110,12 @@ module Dreader
     #
     # virtual colum declarations are executed in the order in which
     # they are defined
-    def self.virtual_column(name, &block)
+    def virtual_column(name, &block)
       column = Column.new
       column.instance_eval &block
 
-      @@virtualcols ||= []
-      @@virtualcols << column.to_hash.merge({ name: name })
+      @declared_virtual_columns ||= []
+      @declared_virtual_columns << column.to_hash.merge({ name: name })
     end
 
     # define what we do with each line we read
@@ -138,8 +123,8 @@ module Dreader
     #   `row` is a hash in which each spreadsheet cell is accessible under
     #   the column names. Each cell has the following values:
     #   :value, :error, :row_number, :col_number
-    def self.mapping(&block)
-      @@mapspecs = block
+    def mapping(&block)
+      @declared_mapping = block
     end
 
     # read a file and store it internally
@@ -152,20 +137,20 @@ module Dreader
     # @return the data read from filename, in the form of an array of
     #         hashes
     def read(args = {})
+      # args override values in options (if defined)
+      # the initializer guarantees @options is at least {}
+      options = (@declared_options || {}).merge(args)
+
+      @logger = options[:logger] || Logger.new($stdout)
+      @logger.level = options[:logger_level] || Logger::WARN
+      @debug = options[:debug] == true
+
       if !args.instance_of?(Hash)
         @logger.error "#{__callee__}: this function takes a Hash as input"
         raise Exception
       end
 
-      # args override values in options (if defined)
-      # the initializer guarantees @options is at least {}
-      options = @options.merge(args)
-
-      @logger = options[:logger] if options[:logger]
-      @logger.level = options[:logger_level] if options[:logger_level]
-      @debug = options[:debug] == true
-
-      spreadsheet = Dreader::Engine.open_spreadsheet (options[:filename])
+      spreadsheet = open_spreadsheet (options[:filename])
       sheet = spreadsheet.sheet(options[:sheet] || 0)
       first_row = options[:first_row] || 1
       last_row = options[:last_row] || sheet.last_row
@@ -184,7 +169,7 @@ module Dreader
         end
       end
 
-      { current: @options, debug: options }.each do |k, v|
+      { current: @declared_options, debug: options }.each do |k, v|
         @logger.debug "[dreader] #{k.capitalize} configuration:"
         v.each do |key, value|
           @logger.debug "  #{key}: #{value}"
@@ -208,7 +193,7 @@ module Dreader
 
     # TODO: PASS A ROW (and not row_number and sheet)
     def columns_on(r, row_number, sheet)
-      @colspec.each_with_index do |colspec, index|
+      @declared_columns.each_with_index do |colspec, index|
         colname = colspec[:name]
         colref = colspec[:colref]
         cell = sheet.cell(row_number, colref)
@@ -283,7 +268,7 @@ module Dreader
 
     # Compute virtual columns for, with side effect on row
     def virtual_columns_on(row)
-      @virtualcols.each do |virtualcol|
+      @declared_virtual_columns.each do |virtualcol|
         colname = virtualcol[:name]
         row[colname] = { virtual: true }
         
@@ -316,7 +301,7 @@ module Dreader
     end
 
     def mappings_on(row)
-      @mapspecs&.call(row)
+      @declared_mapping&.call(row)
     end
 
     # an alias
@@ -337,14 +322,14 @@ module Dreader
     end
 
     def compare_headers(hash = {})
-      options = @options.merge(hash)
+      options = @declared_options.merge(hash)
 
-      spreadsheet = Dreader::Engine.open_spreadsheet(options[:filename])
+      spreadsheet = open_spreadsheet(options[:filename])
       sheet = spreadsheet.sheet(options[:sheet] || 0)
       header_row_number = options[:first_row] - 1 || 1
 
       output_hash = {}
-      @colspec.map do |colspec|
+      @declared_columns.map do |colspec|
         cell = sheet.cell(row_number, colspec[:colref])
         human_readable = colspec[:name].to_s.split("_").map(&:capitalize).join(" ")
 
@@ -364,7 +349,7 @@ module Dreader
     # second row includes the documentation string, to document values in
     # the columns
     def template(hash = {})
-      options = @options.merge(hash)
+      options = @declared_options.merge(hash)
       filename = options[:template_filename]
 
       workbook = FastExcel.open(filename, constant_memory: true)
@@ -380,22 +365,22 @@ module Dreader
       #
 
       # here we write the first row
-      @colspec.each do |colspec|
+      @declared_columns.each do |colspec|
         human_readable = colspec[:name].to_s.split("_").map(&:capitalize).join(" ")
         colref = colref_to_i(colspec[:colref])
         worksheet.write_string(first_row, colref, human_readable, bold)
       end
 
       # here we create a note with the legenda
-      @colspec.each do |colspec|
+      @declared_columns.each do |colspec|
         colref = colref_to_i(colspec[:colref])
         worksheet.write_string(first_row + 1, colref, colspec[:doc], nil)
       end
 
       # here we write some example records
-      @examples.each_with_index do |example_hash, index|
+      @declared_examples.each_with_index do |example_hash, index|
         example_hash.each do |colname, value|
-          colspec = @colspec.select { |x| x[:name] == colname }.first
+          colspec = @declared_columns.select { |x| x[:name] == colname }.first
           if colspec
             colref = colref_to_i(colspec[:colref])
             worksheet.write_string(index + 3, colref, value, nil)
@@ -410,15 +395,30 @@ module Dreader
 
     private
 
-    def self.open_spreadsheet(filename)
+    # list of keys we support in options. We remove them when reading
+    # the CSV file
+    OPTION_KEYS = %i[
+      filename sheet first_row last_row logger logger_level
+    ]
+
+    def open_spreadsheet(filename)
       ext = File.extname(filename)
 
       case ext
-      when ".csv" ".tsv" then Roo::CSV.new(filename, csv_options: @options)
-      when ".ods" then Roo::OpenOffice.new(filename)
-      when ".xls" then Roo::Excel.new(filename)
-      when ".xlsx" then Roo::Excelx.new(filename)
-      else raise "Unknown extension: #{ext}"
+      when ".csv"
+        csv_options = @declared_options.except(*OPTION_KEYS)
+        Roo::CSV.new(filename, csv_options:)
+      when ".tsv"
+        csv_options = @declared_options.except(*OPTION_KEYS).merge({ col_sep: "\t" })
+        Roo::CSV.new(filename, csv_options:)
+      when ".ods"
+        Roo::OpenOffice.new(filename)
+      when ".xls"
+        Roo::Excel.new(filename)
+      when ".xlsx"
+        Roo::Excelx.new(filename)
+      else
+        raise "Unknown extension: #{ext}"
       end
     end
 

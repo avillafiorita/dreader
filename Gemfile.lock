@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    dreader (0.6.3)
+    dreader (1.2.0)
       fast_excel
       roo
 
@@ -13,11 +13,11 @@ GEM
       reline (>= 0.3.1)
     fast_excel (0.4.1)
       ffi (> 1.9, < 2)
-    ffi (1.15.5)
+    ffi (1.16.2)
     io-console (0.6.0)
     irb (1.7.2)
       reline (>= 0.3.6)
-    nokogiri (1.15.3-x86_64-linux)
+    nokogiri (1.15.4-x86_64-linux)
       racc (~> 1.4)
     racc (1.7.1)
     rake (10.5.0)

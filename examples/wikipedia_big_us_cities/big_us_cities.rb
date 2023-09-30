@@ -2,7 +2,9 @@
 
 require 'dreader'
 
-class Processor < Dreader::Engine
+class Processor
+  extend Dreader::Engine
+
   options do
     first_row 2
     filename "cities_by_state.ods"
@@ -25,7 +27,7 @@ class Processor < Dreader::Engine
   end
 end
 
-processor = Processor.new
+processor = Processor
 
 printf "Loading the spreadsheet..."
 processor.load
@@ -43,8 +45,8 @@ else
 end
 puts "done!"
 
-puts "Processing the spreadsheet..."
-processor.process
+puts "Applying mapping rules to the spreadsheet..."
+processor.mappings
 puts "... done"
 
 
