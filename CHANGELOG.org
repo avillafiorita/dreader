@@ -1,5 +1,13 @@
 #+TITLE: Changelog
 
+
+* Version 1.1.0
+** Renames process to mapping
+** Adds options to read, compute virtual columns and perform the mapping in a single pass
+** Revises the logging messages
+** Refactor some code to make it more readable
+** Refactors restructure to make it more flexible
+
 * Version 1.0.0
 ** Changes the DSL to allow declaration in a class
 

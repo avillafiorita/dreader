@@ -751,7 +751,7 @@ environment):
 
 * Changelog
 
-See [[file:CHANGELOG.ORG][CHANGELOG]].
+See [[file:CHANGELOG.org][CHANGELOG]].
 
 * Known Limitations
 
