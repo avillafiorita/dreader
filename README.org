@@ -170,6 +170,7 @@ In the class specify parsing option, using the following syntax:
 #+BEGIN_EXAMPLE ruby
   options do
     filename 'example.ods'
+    extension ".ods"
 
     sheet 'Sheet 1'
 
@@ -185,10 +186,17 @@ In the class specify parsing option, using the following syntax:
 
 where:
 
-- (optional) =filename= is the file to read. If not specified, you will
-  have to supply a filename when loading the file (see =read=, below).
-  The extension determines the file type. *Use =.tsv= for tab-separated
-  files.*
+- (optional) =filename= is the file to read. If not specified, you will have
+  to supply a filename when loading the file (see =read=, below).  *Use
+  =.tsv= for tab-separated files.* 
+- (optional) =extension= overrides or specify the extension of =filename=.
+  Takes as input the extension preceded by a "." (e.g., ".xlsx").  Notice that
+  **value of this option is not appended to filename** (see =read= below).
+  Filename must thus be a valid reference to a file in the file system. This
+  option is useful in one of these two circumstances:
+  1. When =filename= has no extension
+  2. When you want to override the extension of the filename, e.g., to force
+     reading a "file.csv" as a tab separated file
 - (optional) =first_row= is the first line to read (use =2= if your file
   has a header)
 - (optional) =last_row= is the last line to read. If not specified, we
@@ -451,9 +459,17 @@ A typical scenario works as follows:
 
 #+BEGIN_EXAMPLE ruby
   i = Reader
+
+  # read uses the options if defined and takes the same arguments as options
+  # examples:
+  # i.read
+  # i.read filename: "example.ods"
+  # i.read filename: "example.ods", extension: ".ods"
+  # i.read filename: "example", extension: ".ods" 
+  # (the line above opens the file "example" as an Open Document Spreasdheet)
   i.read
   
-  # alternatively
+  # alternately
   Reader.read
 #+END_EXAMPLE
 

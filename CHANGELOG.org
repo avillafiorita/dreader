@@ -1,5 +1,10 @@
 #+TITLE: Changelog
 
+* Version 1.1.1 - <2023-10-16 Mon>
+** Adds option :extension
+
+   - Adds options =extension= to the class options and to the =open_spreadsheet=
+     function, to be able to determine the type of a file with no extension
 
 * Version 1.1.0
 ** Fixes an issue with visibility of variables

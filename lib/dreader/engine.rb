@@ -150,7 +150,7 @@ module Dreader
         raise Exception
       end
 
-      spreadsheet = open_spreadsheet (options[:filename])
+      spreadsheet = open_spreadsheet(options)
       sheet = spreadsheet.sheet(options[:sheet] || 0)
       first_row = options[:first_row] || 1
       last_row = options[:last_row] || sheet.last_row
@@ -324,7 +324,7 @@ module Dreader
     def compare_headers(hash = {})
       options = @declared_options.merge(hash)
 
-      spreadsheet = open_spreadsheet(options[:filename])
+      spreadsheet = open_spreadsheet(options)
       sheet = spreadsheet.sheet(options[:sheet] || 0)
       header_row_number = options[:first_row] - 1 || 1
 
@@ -401,8 +401,9 @@ module Dreader
       filename sheet first_row last_row logger logger_level
     ]
 
-    def open_spreadsheet(filename)
-      ext = File.extname(filename)
+    def open_spreadsheet(options)
+      filename = options[:filename]
+      ext = options[:extension] || File.extname(filename)
 
       case ext
       when ".csv"
