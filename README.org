@@ -203,6 +203,10 @@ where:
   will rely on =roo= to determine the last row.  This is useful for
   those files in which you only want to process some of the content or
   contain "garbage" after the records.
+- (optional) =date_format= specifies the date format, using the notation
+  understood by =strptime=.  It is used only when the column declaration
+  contains a type specification (e.g., the column declaration of one or more
+  columns is in the form =[<column>, :date]=
 - (optional) =sheet= is the sheet name or number to read from. If not
   specified, the first (default) sheet is used
 - (optional) =debug= specifies that we are debugging
@@ -242,18 +246,43 @@ There are two notations:
 The reference to a column can either be a letter or a number. First column
 is ='A'= or =1=.
 
-The =column= declaration can contain Ruby blocks:
+Optionally, the reference to the column can be an array.  In this case, the
+first element of the array is the reference to the column and the second
+argument being its type, that is, any of =:integer, :float,
+:big_decimal, :date=:
 
-- one or more =check_raw= block check raw data as read from the input
-  file. They can be used, for instance, to verify presence of a value in the
-  input file.  *Check must return true if there are no errors; any other
-  value (e.g. an array of messages) is considered an error.*
+#+begin_example ruby
+  # First notation, colref is put in the block
+  column({ name: ['A', :date] })
+#+end_example
+
+The effect of this declaration is introducing a =process= directive which
+takes care of converting the input into the declared type.  That is, the
+notation above is a shortcut for:
+
+#+begin_example ruby
+  # First notation, colref is put in the block
+  column({ name: 'A' } do
+    process { |value| Date.strptime(value, <the value of the option date_format>) }
+  end
+#+end_example
+
+The =column= declaration can contain various Ruby blocks:
+
+- one or more =check_raw= block.  The =check_raw= blocks are run in sequence,
+  to check data as read from the input file. They can be used, for instance,
+  to verify presence of a value in the input file.
+  *Check must return true if there are no errors: any other value (e.g. an
+  array of messages) is considered an error.*
 - =process= can be used to transform data into something closer to the input
   data required for the importing (e.g., it can be used for downcase or
   strip a string)
-- one or more =check= block perform a check on the =process=ed data, to check
-  for errors. They can be used, for instance, to check that a model built with
-  =process= is valid.  *Check must return true if there are no errors.*
+- one or more =check= block. The =check= blocks are run in sequence on the
+  processed data (that is the output of =process=, to check for errors. They
+  can be used, for instance, to check that a model built with =process= is
+  valid.
+  *Check must return true if there are no errors: any other value
+  (e.g. an array of messages) is considered an error.*
 
 #+begin_example
   column({ name: 'A' }) do
@@ -264,9 +293,9 @@ The =column= declaration can contain Ruby blocks:
 #+end_example
 
 #+begin_quote
-  *If you declare more than a check block of the same type per column, use a
-  unique symbol to distinguish the blocks or the error messages will be
-  overwritten*.
+ If you declare more than a check block of the same type per column, use a
+ unique symbol to distinguish the blocks or the error messages will be
+ overwritten.
 #+end_quote
 
 #+begin_example
@@ -396,7 +425,6 @@ See [[file:examples/wikipedia_us_cities/us_cities_bulk_declare.rb][us_cities_bul
   column mapping, or the Ruby parser won't be able to distinguish the
   hash from the code block.
 #+END_NOTES
-
 
 *** Add virtual columns
 

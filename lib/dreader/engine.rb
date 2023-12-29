@@ -50,13 +50,13 @@ module Dreader
 
       @declared_columns ||= []
 
-      if name.instance_of?(Hash)
-        @declared_columns << column.to_hash.merge(
-          { name: name.keys.first, colref: name.values.first }
-        )
-      else
-        @declared_columns << column.to_hash.merge({ name: })
-      end
+      @declared_columns << (
+        if name.instance_of?(Hash)
+          columns(name, &block)
+        else
+          column.to_hash.merge({ name: })
+        end
+      )
     end
 
     # define a DSL for multiple column specification (bulk_declare)
@@ -93,9 +93,18 @@ module Dreader
     #   end
     # end
     def columns(hash, &block)
-      hash.each_key do |key|
+      hash.each do |key, value|
         column = Column.new
-        column.colref hash[key]
+
+        if value.instance_of?(Array)
+          column.colref value[0]
+          column.process do |string|
+            Util.convert(string, value[1], @declared_options)
+          end
+        else
+          column.colref value
+        end
+
         column.instance_eval(&block) if block
 
         @declared_columns ||= []

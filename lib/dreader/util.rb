@@ -89,10 +89,6 @@ module Dreader
     # Convert a string to a given type
     #
     def self.convert(value, type, options = {})
-      puts value
-      puts type
-      puts options
-
       case type
       when :integer
         value.to_i
