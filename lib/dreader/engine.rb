@@ -219,10 +219,10 @@ module Dreader
         coord = coord(row_number, colspec[:colref], cell)
         begin
           processed = colspec[:process] ? colspec[:process].call(cell) : cell
-          @logger.debug "[dreader] #{colname} process #{coord} yields '#{processed}' (#{processed.class})"
+          @logger.debug "[dreader] '#{colname}' process @ #{coord} yields '#{processed}' (#{processed.class})"
           r[colname][:value] = processed
         rescue => e
-          @logger.error "[dreader] #{colname} process #{coord} raises an exception"
+          @logger.error "[dreader] '#{colname}' process @ #{coord} raises an exception"
           raise e
         end
 
