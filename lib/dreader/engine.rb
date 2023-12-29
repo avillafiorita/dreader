@@ -399,22 +399,16 @@ module Dreader
 
     private
 
-    # list of keys we support in options. We remove them when reading
-    # the CSV file
-    OPTION_KEYS = %i[
-      filename sheet first_row last_row logger logger_level
-    ].freeze
-
     def open_spreadsheet(options)
       filename = options[:filename]
       ext = options[:extension] || File.extname(filename)
 
       case ext
       when ".csv"
-        csv_options = @declared_options.except(*OPTION_KEYS)
+        csv_options = @declared_options.except(*Options::NON_CSV_KEYS)
         Roo::CSV.new(filename, csv_options:)
       when ".tsv"
-        csv_options = @declared_options.except(*OPTION_KEYS).merge({ col_sep: "\t" })
+        csv_options = @declared_options.except(*Options::NON_CSV_KEYS).merge({ col_sep: "\t" })
         Roo::CSV.new(filename, csv_options:)
       when ".ods"
         Roo::OpenOffice.new(filename)
