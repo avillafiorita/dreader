@@ -1,3 +1,5 @@
+# frozen_string_literal:true
+
 require "roo"
 require "logger"
 require "fast_excel"
@@ -10,6 +12,8 @@ module Dreader
   #
   # This is where the real stuff begins
   #
+  # TODO: FIX Metric?
+  # rubocop:disable Module/ModuleLength
   module Engine
     # the options we passed
     attr_accessor :declared_options
@@ -21,7 +25,7 @@ module Dreader
     attr_accessor :declared_virtual_columns
     # the mapping rules
     attr_accessor :declared_mapping
-    
+
     # the data we read
     attr_reader :table
 
@@ -51,7 +55,7 @@ module Dreader
           { name: name.keys.first, colref: name.values.first }
         )
       else
-        @declared_columns << column.to_hash.merge({ name: name })
+        @declared_columns << column.to_hash.merge({ name: })
       end
     end
 
@@ -60,7 +64,7 @@ module Dreader
     # - hash is a hash in the form { symbolic_name: colref }
     #
     # i.bulk_declare {name: "B", age: "C"} is equivalent to:
-    # 
+    #
     # i.column :name do
     #   colref "B"
     # end
@@ -115,7 +119,7 @@ module Dreader
       column.instance_eval &block
 
       @declared_virtual_columns ||= []
-      @declared_virtual_columns << column.to_hash.merge({ name: name })
+      @declared_virtual_columns << column.to_hash.merge({ name: })
     end
 
     # define what we do with each line we read
@@ -271,7 +275,7 @@ module Dreader
       @declared_virtual_columns.each do |virtualcol|
         colname = virtualcol[:name]
         row[colname] = { virtual: true }
-        
+
         check_data(virtualcol[:checks_raw], row, colname, full_row: true)
 
         begin
@@ -399,7 +403,7 @@ module Dreader
     # the CSV file
     OPTION_KEYS = %i[
       filename sheet first_row last_row logger logger_level
-    ]
+    ].freeze
 
     def open_spreadsheet(options)
       filename = options[:filename]
@@ -425,11 +429,12 @@ module Dreader
 
     def colref_to_i(colref)
       return colref if colref.instance_of?(Integer)
+
       value = 0
       power = 1
       colref.to_s.reverse.split("").map do |char|
-        value = value + power * (1 + char.ord - 'A'.ord)
-        power = power * 26
+        value += power * (1 + char.ord - 'A'.ord)
+        power *= power
       end
       value - 1
     end

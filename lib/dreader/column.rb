@@ -1,3 +1,5 @@
+# frozen_string_literal:true
+
 module Dreader
   # service class to implement the column DSL language
   class Column

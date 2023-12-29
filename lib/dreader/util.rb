@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Dreader
   # Utilities function to simplify importing data into
   # ActiveRecords
