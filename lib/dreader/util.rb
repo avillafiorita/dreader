@@ -84,5 +84,28 @@ module Dreader
         error[:row] == row && (col.nil? || error[:col] == col)
       end
     end
+
+    #
+    # Convert a string to a given type
+    #
+    def self.convert(value, type, options = {})
+      puts value
+      puts type
+      puts options
+
+      case type
+      when :integer
+        value.to_i
+      when :float
+        value.to_f
+      when :big_decimal
+        BigDecimal(value)
+      when :date
+        date_format = options[:date_format] || "%d/%m/%Y"
+        Date.strptime(value, date_format)
+      else
+        value
+      end
+    end
   end
 end
