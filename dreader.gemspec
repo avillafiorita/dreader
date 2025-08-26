@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.authors       = ["Adolfo Villafiorita"]
   spec.email         = ["adolfo@shair.tech"]
 
-  spec.summary       = %q{Process and import data from cvs and spreadsheets}
+  spec.summary       = %q{Porcelain on top of Roo for declarative importing of CSV and spreadheet files}
   spec.description   = %q{Use this gem to specify the structure of some tabular data
 you want to process.  The input data can be in CSV, LibreOffice, and Excel.  Each row
 can then be passed to a block of code you define.
@@ -19,7 +19,7 @@ Rails application, but the gem can used in any Ruby application.
 
 The gem should be relatively easy to use, despite its name. (Dread
 stands for *d*ata *r*eader)}
-  spec.homepage      = "https://redmine.shair.tech/projects/dreader"
+  spec.homepage      = "https://https://github.com/avillafiorita/dreader"
   spec.license       = "MIT"
 
   spec.files         = `git ls-files -z`.split("\x0").reject do |f|

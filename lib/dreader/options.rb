@@ -15,12 +15,8 @@ module Dreader
       @attributes = {}
     end
 
-    def method_missing(name, *args, _block)
+    def method_missing(name, *args, &block)
       @attributes[name] = args[0]
-    end
-
-    def respond_to_missing?(method, *)
-      method != "to_hash"
     end
 
     def to_hash

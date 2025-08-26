@@ -125,7 +125,7 @@ module Dreader
     # they are defined
     def virtual_column(name, &block)
       column = Column.new
-      column.instance_eval &block
+      column.instance_eval(&block)
 
       @declared_virtual_columns ||= []
       @declared_virtual_columns << column.to_hash.merge({ name: })
@@ -460,7 +460,7 @@ module Dreader
     #              
     # - debug :: a boolean
     def check_data(check_spec, hash, colname, full_row: false)
-      check_spec.each do |error_message, check_function|
+      (check_spec || []).each do |error_message, check_function|
         # here we extract values by distinguishing whether the hash is that of
         # column or that of a row
         if full_row
